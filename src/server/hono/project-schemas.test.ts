@@ -43,10 +43,23 @@ describe("project-schemas", () => {
         preview_mode: "fallback",
         can_embed: false,
         aspect_ratio: "16:9",
+        project_subtype: "full-stack",
+        highlights: ["Built catalog search", "Added responsive UI"],
+        challenge: "Needed fast B2B buyer showcase",
+        solution: "Built Next.js storefront with structured specs",
+        impact: "Faster buyer inquiries",
+        gallery_images: ["/images/web-projects/web-project-1.webp"],
         manual_priority: 1,
         is_published: false,
       });
       expect(webPayload.success).toBe(true);
+
+      const invalidSubtype = createProjectSchema.safeParse({
+        type: "web",
+        title: "Bad Subtype",
+        project_subtype: "invalid-subtype",
+      });
+      expect(invalidSubtype.success).toBe(false);
     });
 
     it("rejects invalid type, empty title, bad aspect_ratio, invalid slug, and negative priority", () => {

@@ -6,6 +6,10 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Globe } from "lucide-react"
 import { GitHubBrandIcon } from "@/components/common/BrandIcons";
 import { getProjectBySlugOrId, getPublishedProjects } from "@/lib/projects-service";
 import {
+  getSubtypeDefinition,
+  resolveProjectHighlights,
+} from "@/lib/project-taxonomy";
+import {
   isNextImageOptimizedUrl,
   serializeJsonLd,
   toSafeExternalUrl,
@@ -14,6 +18,7 @@ import {
 import { Navigation } from "@/components/layout/Navigation";
 import { CurtainFooter } from "@/components/layout/CurtainFooter";
 import { HairlineRule } from "@/components/common/HairlineRule";
+import { ProjectGalleryGrid } from "@/components/works/ProjectGalleryGrid";
 
 export const revalidate = 60;
 
@@ -86,6 +91,12 @@ export default async function WebProjectDetailPage({ params }: WebProjectPagePro
     webProjects[(currentIndex + 1) % webProjects.length] || webProjects[0];
 
   const heroScreenshot = project.previewImageUrl || project.thumbnail;
+  const subtype = getSubtypeDefinition(project);
+  const projectHighlights = resolveProjectHighlights(project);
+  const galleryImages = (project.galleryImages || []).filter(Boolean);
+  const hasCaseStudyNarrative = Boolean(
+    project.challenge || project.solution || project.impact
+  );
   const safeLiveUrl = toSafeExternalUrl(project.liveUrl);
   const safeGithubUrl = toSafeExternalUrl(project.githubUrl);
   const canonicalSlug = project.slug || project.id;
@@ -174,7 +185,7 @@ export default async function WebProjectDetailPage({ params }: WebProjectPagePro
             <div className="flex flex-wrap items-center gap-3 mb-6">
               <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/8 border border-white/10 text-white/80 text-xs font-mono uppercase tracking-wider">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                <span>WEB ARCHITECTURE // APPLICATION</span>
+                <span>{`ENGINEERING // ${subtype.label}`}</span>
               </div>
 
               <div className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[#aaa] text-xs font-mono uppercase tracking-wider">
@@ -321,12 +332,47 @@ export default async function WebProjectDetailPage({ params }: WebProjectPagePro
                     {project.overview}
                   </p>
                 )}
+
+                {hasCaseStudyNarrative && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4">
+                    {project.challenge && (
+                      <div className="p-5 rounded-xl bg-white/3 border border-white/10 space-y-2">
+                        <span className="font-mono-custom text-[11px] uppercase tracking-wider text-[#888] block">
+                          01 // Challenge
+                        </span>
+                        <p className="font-mono-custom text-xs text-[#bbb] leading-relaxed">
+                          {project.challenge}
+                        </p>
+                      </div>
+                    )}
+                    {project.solution && (
+                      <div className="p-5 rounded-xl bg-white/3 border border-white/10 space-y-2">
+                        <span className="font-mono-custom text-[11px] uppercase tracking-wider text-[#888] block">
+                          02 // Solution
+                        </span>
+                        <p className="font-mono-custom text-xs text-[#bbb] leading-relaxed">
+                          {project.solution}
+                        </p>
+                      </div>
+                    )}
+                    {project.impact && (
+                      <div className="p-5 rounded-xl bg-emerald-500/6 border border-emerald-400/25 space-y-2">
+                        <span className="font-mono-custom text-[11px] uppercase tracking-wider text-emerald-400 block">
+                          03 // Impact
+                        </span>
+                        <p className="font-mono-custom text-xs text-white/90 leading-relaxed">
+                          {project.impact}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </section>
 
           {/* ============================================================ */}
-          {/* SECTION 2: Technical Responsibilities & Scope                */}
+          {/* SECTION 2: Technical Responsibilities & Highlights           */}
           {/* ============================================================ */}
           <section className="w-full mb-20 md:mb-28">
             <HairlineRule className="mb-12 md:mb-16" />
@@ -334,31 +380,24 @@ export default async function WebProjectDetailPage({ params }: WebProjectPagePro
             <div className="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 items-start">
               <div className="md:col-span-4">
                 <span className="inline-block px-3.5 py-1 rounded-full bg-white/8 border border-white/10 text-white/80 text-xs font-mono uppercase tracking-wider mb-4">
-                  RESPONSIBILITIES
+                  HIGHLIGHTS &amp; SCOPE
                 </span>
                 <h2 className="font-gambarino text-3xl sm:text-4xl text-white tracking-tight">
                   Engineering Scope of Work
                 </h2>
                 <p className="font-mono-custom text-xs text-emerald-400 mt-2">
-                  Role: {project.role || "Front-End Developer & UI Engineer"}
+                  Role: {project.role || "Full-Stack Developer & UI Engineer"}
                 </p>
               </div>
 
               <div className="md:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {[
-                  "Architecting modular, reusable component hierarchies with React.js & modern styling.",
-                  "Converting Figma prototypes into pixel-perfect responsive desktop, tablet, and mobile layouts.",
-                  "Integrating RESTful endpoints, API error handling, and asynchronous data state.",
-                  "Building accessible interactive forms, validation systems, and intuitive client routing.",
-                  "Optimizing cross-browser rendering, asset loading, performance scores, and SEO metadata.",
-                  "Version control branching, pull request reviews, and production deployment pipelines.",
-                ].map((duty, idx) => (
+                {projectHighlights.map((duty, idx) => (
                   <div
                     key={idx}
                     className="p-5 rounded-xl bg-white/2 border border-white/10 flex items-start gap-3"
                   >
                     <span className="font-mono-custom text-xs text-emerald-400 font-bold shrink-0 mt-0.5">
-                      0{idx + 1}
+                      {String(idx + 1).padStart(2, "0")}
                     </span>
                     <p className="font-mono-custom text-xs sm:text-sm text-[#aaa] leading-relaxed">
                       {duty}
@@ -368,6 +407,36 @@ export default async function WebProjectDetailPage({ params }: WebProjectPagePro
               </div>
             </div>
           </section>
+
+          {/* ============================================================ */}
+          {/* OPTIONAL SECTION: Multi-Screenshot Case Study Gallery        */}
+          {/* ============================================================ */}
+          {galleryImages.length > 0 && (
+            <section className="w-full mb-20 md:mb-28">
+              <HairlineRule className="mb-12 md:mb-16" />
+
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 items-start">
+                <div className="md:col-span-4">
+                  <span className="inline-block px-3.5 py-1 rounded-full bg-white/8 border border-white/10 text-white/80 text-xs font-mono uppercase tracking-wider mb-4">
+                    VISUAL GALLERY
+                  </span>
+                  <h2 className="font-gambarino text-3xl sm:text-4xl text-white tracking-tight">
+                    Interface &amp; System Views
+                  </h2>
+                  <p className="font-mono-custom text-xs text-[#888] mt-2 leading-relaxed">
+                    Click any screen to open the full-resolution lightbox viewer.
+                  </p>
+                </div>
+
+                <div className="md:col-span-8">
+                  <ProjectGalleryGrid
+                    projectTitle={project.title}
+                    images={galleryImages}
+                  />
+                </div>
+              </div>
+            </section>
+          )}
 
           {/* ============================================================ */}
           {/* SECTION 3: Technologies & Framework Stack                    */}

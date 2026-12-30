@@ -27,18 +27,49 @@ export interface ExtractedCaseStudyFields {
   role: string | null;
   overview: string | null;
   deliverables: string[];
+  project_subtype: string | null;
+  highlights: string[];
+  challenge: string | null;
+  solution: string | null;
+  impact: string | null;
+  gallery_images: string[];
+}
+
+export interface CaseStudyMetaInput {
+  role?: string | null;
+  overview?: string | null;
+  deliverables?: string[] | null;
+  project_subtype?: string | null;
+  highlights?: string[] | null;
+  challenge?: string | null;
+  solution?: string | null;
+  impact?: string | null;
+  gallery_images?: string[] | null;
+}
+
+function cleanStringList(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  return input
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter(Boolean);
 }
 
 /**
- * Extracts Case Study fields (`role`, `overview`, `deliverables`) from a ProjectRecord,
- * supporting both native PostgreSQL columns and transparent metadata encoding if the
- * remote database migration has not been applied yet.
+ * Extracts Case Study fields from a ProjectRecord, supporting both native PostgreSQL columns
+ * and transparent metadata encoding if the remote database migration has not been applied yet.
  */
 export function extractCaseStudyFromRecord(record: {
   description?: string | null;
   role?: string | null;
   overview?: string | null;
   deliverables?: string[] | null;
+  project_subtype?: string | null;
+  highlights?: string[] | null;
+  challenge?: string | null;
+  solution?: string | null;
+  impact?: string | null;
+  gallery_images?: string[] | null;
 }): ExtractedCaseStudyFields {
   const rawDesc = record.description || "";
   const match = rawDesc.match(CASE_STUDY_META_REGEX);
@@ -46,6 +77,12 @@ export function extractCaseStudyFromRecord(record: {
   let parsedRole: string | null = null;
   let parsedOverview: string | null = null;
   let parsedDeliverables: string[] = [];
+  let parsedSubtype: string | null = null;
+  let parsedHighlights: string[] = [];
+  let parsedChallenge: string | null = null;
+  let parsedSolution: string | null = null;
+  let parsedImpact: string | null = null;
+  let parsedGalleryImages: string[] = [];
   let cleanDescription = rawDesc;
 
   if (match && match[1]) {
@@ -59,54 +96,80 @@ export function extractCaseStudyFromRecord(record: {
         if (typeof parsed.overview === "string" && parsed.overview.trim()) {
           parsedOverview = parsed.overview.trim();
         }
-        if (Array.isArray(parsed.deliverables)) {
-          parsedDeliverables = parsed.deliverables.filter(
-            (d: unknown): d is string => typeof d === "string" && Boolean(d.trim())
-          );
+        parsedDeliverables = cleanStringList(parsed.deliverables);
+        if (typeof parsed.project_subtype === "string" && parsed.project_subtype.trim()) {
+          parsedSubtype = parsed.project_subtype.trim();
         }
+        parsedHighlights = cleanStringList(parsed.highlights);
+        if (typeof parsed.challenge === "string" && parsed.challenge.trim()) {
+          parsedChallenge = parsed.challenge.trim();
+        }
+        if (typeof parsed.solution === "string" && parsed.solution.trim()) {
+          parsedSolution = parsed.solution.trim();
+        }
+        if (typeof parsed.impact === "string" && parsed.impact.trim()) {
+          parsedImpact = parsed.impact.trim();
+        }
+        parsedGalleryImages = cleanStringList(parsed.gallery_images);
       }
     } catch {
       // Ignore malformed metadata comment
     }
   }
 
+  const nativeDeliverables = cleanStringList(record.deliverables);
+  const nativeHighlights = cleanStringList(record.highlights);
+  const nativeGallery = cleanStringList(record.gallery_images);
+
   return {
     description: cleanDescription,
     role: record.role?.trim() || parsedRole || null,
     overview: record.overview?.trim() || parsedOverview || null,
-    deliverables:
-      Array.isArray(record.deliverables) && record.deliverables.length > 0
-        ? record.deliverables
-        : parsedDeliverables,
+    deliverables: nativeDeliverables.length > 0 ? nativeDeliverables : parsedDeliverables,
+    project_subtype: record.project_subtype?.trim() || parsedSubtype || null,
+    highlights: nativeHighlights.length > 0 ? nativeHighlights : parsedHighlights,
+    challenge: record.challenge?.trim() || parsedChallenge || null,
+    solution: record.solution?.trim() || parsedSolution || null,
+    impact: record.impact?.trim() || parsedImpact || null,
+    gallery_images: nativeGallery.length > 0 ? nativeGallery : parsedGalleryImages,
   };
 }
 
 /**
  * Encodes Case Study fields into description as a fallback when the remote DB schema
- * has not yet added the `role`, `overview`, and `deliverables` columns.
+ * has not yet added the dedicated case study / gallery / subtype columns.
  */
 export function encodeCaseStudyIntoDescription(
   description: string,
-  role?: string | null,
+  roleOrMeta?: string | CaseStudyMetaInput | null,
   overview?: string | null,
   deliverables?: string[] | null
 ): string {
   const cleanDesc = (description || "").replace(CASE_STUDY_META_REGEX, "").trim();
-  const hasRole = Boolean(role && role.trim());
-  const hasOverview = Boolean(overview && overview.trim());
-  const hasDeliverables = Array.isArray(deliverables) && deliverables.length > 0;
+  const meta: CaseStudyMetaInput =
+    roleOrMeta && typeof roleOrMeta === "object"
+      ? roleOrMeta
+      : { role: roleOrMeta, overview, deliverables };
 
-  if (!hasRole && !hasOverview && !hasDeliverables) {
+  const payload: Record<string, unknown> = {};
+  if (meta.role?.trim()) payload.role = meta.role.trim();
+  if (meta.overview?.trim()) payload.overview = meta.overview.trim();
+  const deliv = cleanStringList(meta.deliverables);
+  if (deliv.length > 0) payload.deliverables = deliv;
+  if (meta.project_subtype?.trim()) payload.project_subtype = meta.project_subtype.trim();
+  const highlights = cleanStringList(meta.highlights);
+  if (highlights.length > 0) payload.highlights = highlights;
+  if (meta.challenge?.trim()) payload.challenge = meta.challenge.trim();
+  if (meta.solution?.trim()) payload.solution = meta.solution.trim();
+  if (meta.impact?.trim()) payload.impact = meta.impact.trim();
+  const gallery = cleanStringList(meta.gallery_images);
+  if (gallery.length > 0) payload.gallery_images = gallery;
+
+  if (Object.keys(payload).length === 0) {
     return cleanDesc;
   }
 
-  const metaJson = JSON.stringify({
-    ...(hasRole ? { role: role!.trim() } : {}),
-    ...(hasOverview ? { overview: overview!.trim() } : {}),
-    ...(hasDeliverables ? { deliverables } : {}),
-  });
-
-  return `${cleanDesc}\n\n<!--CASE_STUDY_META:${metaJson}-->`;
+  return `${cleanDesc}\n\n<!--CASE_STUDY_META:${JSON.stringify(payload)}-->`;
 }
 
 const LEGACY_ASSET_REWRITES: Record<string, string> = {
@@ -159,6 +222,18 @@ export function mapProjectRecordToPortfolio(record: ProjectRecord): PortfolioPro
       extracted.deliverables.length > 0
         ? extracted.deliverables
         : fallbackMatch?.deliverables || undefined,
+    projectSubtype: extracted.project_subtype || fallbackMatch?.projectSubtype || undefined,
+    highlights:
+      extracted.highlights.length > 0
+        ? extracted.highlights
+        : fallbackMatch?.highlights || undefined,
+    challenge: extracted.challenge || fallbackMatch?.challenge || undefined,
+    solution: extracted.solution || fallbackMatch?.solution || undefined,
+    impact: extracted.impact || fallbackMatch?.impact || undefined,
+    galleryImages:
+      extracted.gallery_images.length > 0
+        ? extracted.gallery_images.map((img) => normalizeLegacyLocalAssetUrl(img) || img)
+        : fallbackMatch?.galleryImages || undefined,
     tools:
       resolvedTags.length > 0
         ? resolvedTags

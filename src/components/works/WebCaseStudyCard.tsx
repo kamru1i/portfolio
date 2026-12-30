@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import type { PortfolioProject } from "@/lib/portfolio-data";
+import { getSubtypeDefinition } from "@/lib/project-taxonomy";
 import { getDisplayDomain, isNextImageOptimizedUrl } from "@/lib/url-utils";
 
 interface WebCaseStudyCardProps {
@@ -17,7 +18,11 @@ export function WebCaseStudyCard({
   const [imageError, setImageError] = useState(false);
   const [isLandscapeScreenshot, setIsLandscapeScreenshot] = useState(true);
 
-  const displayDomain = getDisplayDomain(project.liveUrl, "live-deployment.site");
+  const displayDomain = getDisplayDomain(
+    project.liveUrl || project.githubUrl,
+    "case-study"
+  );
+  const subtype = getSubtypeDefinition(project);
   const previewImage = project.previewImageUrl || project.thumbnail;
   const faviconUrl = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(displayDomain)}&sz=64`;
   const hasValidScreenshot = Boolean(previewImage) && !imageError;
@@ -131,8 +136,8 @@ export function WebCaseStudyCard({
         </div>
       </div>
 
-      {/* Bottom-Left: Year Metadata Only */}
-      <div className="relative z-10 px-4 py-3 sm:px-5 sm:py-3.5 flex items-center justify-between pointer-events-none">
+      {/* Bottom Row: Year Metadata + Multi-Discipline Subtype Badge */}
+      <div className="relative z-10 px-4 py-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-2 pointer-events-none">
         {project.year ? (
           <span className="font-mono-custom text-xs text-white/80 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
             @{project.year}
@@ -140,6 +145,10 @@ export function WebCaseStudyCard({
         ) : (
           <span />
         )}
+
+        <span className="font-mono-custom text-[10px] uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-black/65 backdrop-blur-md text-white/85 border border-white/15 shadow-sm">
+          {subtype.shortLabel}
+        </span>
       </div>
     </div>
   );

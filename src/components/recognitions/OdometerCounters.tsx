@@ -34,7 +34,7 @@ function CounterColumn({
   return (
     <div className="flex flex-col items-center text-center md:items-start md:text-left">
       {/* Rolling Digits Display in Gambarino 120px */}
-      <div className="font-gambarino text-7xl sm:text-8xl md:text-[100px] lg:text-[120px] text-white leading-none tracking-[-0.02em] flex items-center justify-center md:justify-start select-none overflow-hidden h-[1em]">
+      <div className="font-gambarino text-7xl sm:text-8xl md:text-[100px] lg:text-[120px] text-white leading-[1.15] tracking-[-0.02em] flex items-center justify-center md:justify-start select-none overflow-hidden h-[1.15em]">
         <div className="inline-flex items-center">
           {digits.map((digit, dIdx) => (
             <DigitReel
@@ -70,12 +70,14 @@ function DigitReel({
   const shouldReduceMotion = useReducedMotion();
   const numbers = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
+  const slotHeightEm = 1.15;
+
   return (
-    <div className="relative inline-block overflow-hidden h-[1em] leading-[1em]">
+    <div className="relative inline-block overflow-hidden h-[1.15em] leading-[1.15em]">
       <m.div
         className="flex flex-col will-change-transform"
-        initial={{ y: shouldReduceMotion ? `-${targetDigit}em` : "0em" }}
-        animate={{ y: triggered || shouldReduceMotion ? `-${targetDigit}em` : "0em" }}
+        initial={{ y: shouldReduceMotion ? `-${targetDigit * slotHeightEm}em` : "0em" }}
+        animate={{ y: triggered || shouldReduceMotion ? `-${targetDigit * slotHeightEm}em` : "0em" }}
         transition={
           shouldReduceMotion
             ? { duration: 0 }
@@ -89,7 +91,7 @@ function DigitReel({
         {numbers.map((n) => (
           <span
             key={n}
-            className="h-[1em] leading-[1em] flex items-center justify-center min-w-[0.6em]"
+            className="h-[1.15em] leading-[1.15em] flex items-center justify-center min-w-[0.6em]"
           >
             {n}
           </span>

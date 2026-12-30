@@ -27,6 +27,12 @@ export interface Database {
           role: string | null;
           overview: string | null;
           deliverables: string[];
+          project_subtype?: string | null;
+          highlights?: string[];
+          challenge?: string | null;
+          solution?: string | null;
+          impact?: string | null;
+          gallery_images?: string[];
           video_url: string | null;
           video_provider: VideoProvider | null;
           video_id: string | null;
@@ -55,6 +61,12 @@ export interface Database {
           role?: string | null;
           overview?: string | null;
           deliverables?: string[];
+          project_subtype?: string | null;
+          highlights?: string[];
+          challenge?: string | null;
+          solution?: string | null;
+          impact?: string | null;
+          gallery_images?: string[];
           video_url?: string | null;
           video_provider?: VideoProvider | null;
           video_id?: string | null;
@@ -83,6 +95,12 @@ export interface Database {
           role?: string | null;
           overview?: string | null;
           deliverables?: string[];
+          project_subtype?: string | null;
+          highlights?: string[];
+          challenge?: string | null;
+          solution?: string | null;
+          impact?: string | null;
+          gallery_images?: string[];
           video_url?: string | null;
           video_provider?: VideoProvider | null;
           video_id?: string | null;

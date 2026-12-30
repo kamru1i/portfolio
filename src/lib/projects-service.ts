@@ -12,6 +12,7 @@ import {
   encodeCaseStudyIntoDescription,
 } from "@/types/project";
 import { resolveVideoMetadata } from "./video-metadata";
+import { normalizeProjectSubtype } from "./project-taxonomy";
 import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
 
 export { compareProjectsByPriorityAndRecency };
@@ -289,6 +290,20 @@ function sanitizeTagsArray(rawTags: unknown, maxItemLen = 50, maxItems = 20): st
     .slice(0, maxItems);
 }
 
+function sanitizeGalleryUrls(rawUrls: unknown): string[] {
+  if (!Array.isArray(rawUrls)) return [];
+  const results: string[] = [];
+  for (const item of rawUrls) {
+    if (typeof item !== "string") continue;
+    const sanitized = sanitizeProjectUrl(item, "Gallery Image URL", false);
+    if (sanitized && !results.includes(sanitized)) {
+      results.push(sanitized);
+    }
+    if (results.length >= 10) break;
+  }
+  return results;
+}
+
 function normalizeProjectRecord(record: ProjectRecord): ProjectRecord {
   const extracted = extractCaseStudyFromRecord(record);
   const recordSlug = (record.slug || "").toLowerCase();
@@ -320,6 +335,19 @@ function normalizeProjectRecord(record: ProjectRecord): ProjectRecord {
       extracted.deliverables.length > 0
         ? extracted.deliverables
         : fallbackMatch?.deliverables || [],
+    project_subtype:
+      extracted.project_subtype || fallbackMatch?.projectSubtype || null,
+    highlights:
+      extracted.highlights.length > 0
+        ? extracted.highlights
+        : fallbackMatch?.highlights || [],
+    challenge: extracted.challenge || fallbackMatch?.challenge || null,
+    solution: extracted.solution || fallbackMatch?.solution || null,
+    impact: extracted.impact || fallbackMatch?.impact || null,
+    gallery_images:
+      extracted.gallery_images.length > 0
+        ? extracted.gallery_images
+        : fallbackMatch?.galleryImages || [],
   };
 }
 
@@ -504,6 +532,18 @@ export const getProjectBySlugOrId = cache(async (slugOrId: string): Promise<Port
           ? directMatch.deliverables
           : fallbackProject.deliverables,
       overview: directMatch.overview || fallbackProject.overview,
+      projectSubtype: directMatch.projectSubtype || fallbackProject.projectSubtype,
+      highlights:
+        directMatch.highlights && directMatch.highlights.length > 0
+          ? directMatch.highlights
+          : fallbackProject.highlights,
+      challenge: directMatch.challenge || fallbackProject.challenge,
+      solution: directMatch.solution || fallbackProject.solution,
+      impact: directMatch.impact || fallbackProject.impact,
+      galleryImages:
+        directMatch.galleryImages && directMatch.galleryImages.length > 0
+          ? directMatch.galleryImages
+          : fallbackProject.galleryImages,
     };
   }
 
@@ -569,6 +609,12 @@ export async function createProject(input: ProjectInsert): Promise<ProjectRecord
   const cleanRole = input.role ? String(input.role).replace(/[\r\n\0]+/g, " ").trim().slice(0, 150) : null;
   const cleanOverview = input.overview ? String(input.overview).replace(/\0/g, "").trim().slice(0, 8000) : null;
   const cleanDeliverables = sanitizeTagsArray(input.deliverables, 120, 20);
+  const cleanSubtype = normalizeProjectSubtype(input.project_subtype);
+  const cleanHighlights = sanitizeTagsArray(input.highlights, 300, 12);
+  const cleanChallenge = input.challenge ? String(input.challenge).replace(/\0/g, "").trim().slice(0, 3000) : null;
+  const cleanSolution = input.solution ? String(input.solution).replace(/\0/g, "").trim().slice(0, 3000) : null;
+  const cleanImpact = input.impact ? String(input.impact).replace(/\0/g, "").trim().slice(0, 1500) : null;
+  const cleanGalleryImages = sanitizeGalleryUrls(input.gallery_images);
 
   // Explicitly whitelist allowed columns & bound string lengths to prevent mass-assignment
   const insertData: ProjectInsert = {
@@ -581,6 +627,12 @@ export async function createProject(input: ProjectInsert): Promise<ProjectRecord
     role: cleanRole,
     overview: cleanOverview,
     deliverables: cleanDeliverables,
+    project_subtype: cleanSubtype,
+    highlights: cleanHighlights,
+    challenge: cleanChallenge,
+    solution: cleanSolution,
+    impact: cleanImpact,
+    gallery_images: cleanGalleryImages,
     video_url: cleanVideoUrl,
     live_url: cleanLiveUrl,
     github_url: cleanGithubUrl,
@@ -603,28 +655,38 @@ export async function createProject(input: ProjectInsert): Promise<ProjectRecord
     .select()
     .single();
 
-  // Gracefully retry if case-study or preview_mode columns are not yet present on remote DB
+  // Gracefully retry if case-study, gallery, subtype, or preview_mode columns are not yet present on remote DB
   if (
     error &&
     error.message &&
-    (error.message.includes("role") ||
-      error.message.includes("overview") ||
-      error.message.includes("deliverables") ||
-      error.message.includes("preview_mode"))
+    /(role|overview|deliverables|preview_mode|project_subtype|highlights|challenge|solution|impact|gallery_images)/i.test(
+      error.message
+    )
   ) {
     const {
       role: _r,
       overview: _o,
       deliverables: _d,
       preview_mode: _p,
+      project_subtype: _ps,
+      highlights: _h,
+      challenge: _ch,
+      solution: _so,
+      impact: _im,
+      gallery_images: _gi,
       ...fallbackInsert
     } = insertData;
-    fallbackInsert.description = encodeCaseStudyIntoDescription(
-      cleanDescription,
-      cleanRole,
-      cleanOverview,
-      cleanDeliverables
-    );
+    fallbackInsert.description = encodeCaseStudyIntoDescription(cleanDescription, {
+      role: cleanRole,
+      overview: cleanOverview,
+      deliverables: cleanDeliverables,
+      project_subtype: cleanSubtype,
+      highlights: cleanHighlights,
+      challenge: cleanChallenge,
+      solution: cleanSolution,
+      impact: cleanImpact,
+      gallery_images: cleanGalleryImages,
+    });
     const retry = await supabase
       .from("projects")
       .insert(fallbackInsert)
@@ -704,6 +766,30 @@ export async function updateProject(id: string, updates: ProjectUpdate): Promise
   }
   if (updates.deliverables !== undefined) {
     updatePayload.deliverables = sanitizeTagsArray(updates.deliverables, 120, 20);
+  }
+  if (updates.project_subtype !== undefined) {
+    updatePayload.project_subtype = normalizeProjectSubtype(updates.project_subtype);
+  }
+  if (updates.highlights !== undefined) {
+    updatePayload.highlights = sanitizeTagsArray(updates.highlights, 300, 12);
+  }
+  if (updates.challenge !== undefined) {
+    updatePayload.challenge = updates.challenge
+      ? String(updates.challenge).replace(/\0/g, "").trim().slice(0, 3000)
+      : null;
+  }
+  if (updates.solution !== undefined) {
+    updatePayload.solution = updates.solution
+      ? String(updates.solution).replace(/\0/g, "").trim().slice(0, 3000)
+      : null;
+  }
+  if (updates.impact !== undefined) {
+    updatePayload.impact = updates.impact
+      ? String(updates.impact).replace(/\0/g, "").trim().slice(0, 1500)
+      : null;
+  }
+  if (updates.gallery_images !== undefined) {
+    updatePayload.gallery_images = sanitizeGalleryUrls(updates.gallery_images);
   }
   if (updates.tags !== undefined) {
     updatePayload.tags = sanitizeTagsArray(updates.tags);
@@ -813,49 +899,80 @@ export async function updateProject(id: string, updates: ProjectUpdate): Promise
     .select()
     .single();
 
-  // Gracefully retry if case-study or preview_mode columns are not yet present on remote DB
+  // Gracefully retry if case-study, gallery, subtype, or preview_mode columns are not yet present on remote DB
   if (
     error &&
     error.message &&
-    (error.message.includes("role") ||
-      error.message.includes("overview") ||
-      error.message.includes("deliverables") ||
-      error.message.includes("preview_mode"))
+    /(role|overview|deliverables|preview_mode|project_subtype|highlights|challenge|solution|impact|gallery_images)/i.test(
+      error.message
+    )
   ) {
     const {
       role: _r,
       overview: _o,
       deliverables: _d,
       preview_mode: _p,
+      project_subtype: _ps,
+      highlights: _h,
+      challenge: _ch,
+      solution: _so,
+      impact: _im,
+      gallery_images: _gi,
       ...fallbackPayload
     } = updatePayload;
     if (
       updatePayload.description !== undefined ||
       updatePayload.role !== undefined ||
       updatePayload.overview !== undefined ||
-      updatePayload.deliverables !== undefined
+      updatePayload.deliverables !== undefined ||
+      updatePayload.project_subtype !== undefined ||
+      updatePayload.highlights !== undefined ||
+      updatePayload.challenge !== undefined ||
+      updatePayload.solution !== undefined ||
+      updatePayload.impact !== undefined ||
+      updatePayload.gallery_images !== undefined
     ) {
       const existing = await getProjectById(id);
       const baseDesc =
         updatePayload.description !== undefined
           ? updatePayload.description
           : existing?.description || "";
-      const roleVal =
-        updatePayload.role !== undefined ? updatePayload.role : existing?.role || null;
-      const overviewVal =
-        updatePayload.overview !== undefined
-          ? updatePayload.overview
-          : existing?.overview || null;
-      const delivVal =
-        updatePayload.deliverables !== undefined
-          ? updatePayload.deliverables
-          : existing?.deliverables || [];
-      fallbackPayload.description = encodeCaseStudyIntoDescription(
-        baseDesc,
-        roleVal,
-        overviewVal,
-        delivVal
-      );
+      fallbackPayload.description = encodeCaseStudyIntoDescription(baseDesc, {
+        role:
+          updatePayload.role !== undefined ? updatePayload.role : existing?.role || null,
+        overview:
+          updatePayload.overview !== undefined
+            ? updatePayload.overview
+            : existing?.overview || null,
+        deliverables:
+          updatePayload.deliverables !== undefined
+            ? updatePayload.deliverables
+            : existing?.deliverables || [],
+        project_subtype:
+          updatePayload.project_subtype !== undefined
+            ? updatePayload.project_subtype
+            : existing?.project_subtype || null,
+        highlights:
+          updatePayload.highlights !== undefined
+            ? updatePayload.highlights
+            : existing?.highlights || [],
+        challenge:
+          updatePayload.challenge !== undefined
+            ? updatePayload.challenge
+            : existing?.challenge || null,
+        solution:
+          updatePayload.solution !== undefined
+            ? updatePayload.solution
+            : existing?.solution || null,
+        impact:
+          updatePayload.impact !== undefined
+            ? updatePayload.impact
+            : existing?.impact || null,
+        gallery_images:
+          updatePayload.gallery_images !== undefined
+            ? updatePayload.gallery_images
+            : existing?.gallery_images || [],
+      });
     }
     const retry = await supabase
       .from("projects")

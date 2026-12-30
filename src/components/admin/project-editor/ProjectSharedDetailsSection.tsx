@@ -1,9 +1,16 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { ImagePlus, Loader2, Trash2, Upload } from "lucide-react";
 import { ProjectType } from "@/types/project";
+import {
+  VIDEO_SUBTYPE_OPTIONS,
+  WEB_SUBTYPE_OPTIONS,
+} from "@/lib/project-taxonomy";
+import { optimizeImageBeforeUpload } from "@/lib/image-optimizer";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -28,6 +35,10 @@ export function ProjectSharedDetailsSection({
 }: ProjectSharedDetailsSectionProps) {
   const router = useRouter();
   const isVideo = discipline === "video";
+  const subtypeOptions = isVideo ? VIDEO_SUBTYPE_OPTIONS : WEB_SUBTYPE_OPTIONS;
+  const [uploadingGallery, setUploadingGallery] = useState(false);
+  const [galleryError, setGalleryError] = useState<string | null>(null);
+
   const {
     isEdit,
     title,
@@ -45,6 +56,18 @@ export function ProjectSharedDetailsSection({
     setOverview,
     deliverablesInput,
     setDeliverablesInput,
+    projectSubtype,
+    setProjectSubtype,
+    highlightsInput,
+    setHighlightsInput,
+    challenge,
+    setChallenge,
+    solution,
+    setSolution,
+    impact,
+    setImpact,
+    galleryImages,
+    setGalleryImages,
     tagsInput,
     setTagsInput,
     manualPriority,
@@ -54,6 +77,53 @@ export function ProjectSharedDetailsSection({
     submitting,
     handleTitleChange,
   } = shared;
+
+  const handleGalleryUpload = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setUploadingGallery(true);
+    setGalleryError(null);
+
+    try {
+      const remainingSlots = Math.max(0, 10 - galleryImages.length);
+      const selectedFiles = Array.from(files).slice(0, remainingSlots);
+      const uploadedUrls: string[] = [];
+
+      for (const rawFile of selectedFiles) {
+        if (!rawFile.type.startsWith("image/")) {
+          throw new Error("Only PNG, JPG, WebP, or AVIF images are supported.");
+        }
+        const optimized = await optimizeImageBeforeUpload(
+          rawFile,
+          isVideo ? "video-thumbnail" : "web-screenshot"
+        );
+        const formData = new FormData();
+        formData.append("file", optimized.file);
+        formData.append("folder", discipline);
+
+        const res = await fetch("/api/admin/upload-screenshot", {
+          method: "POST",
+          body: formData,
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || "Failed to upload gallery image.");
+        }
+        if (data.url) {
+          uploadedUrls.push(data.url);
+        }
+      }
+
+      if (uploadedUrls.length > 0) {
+        setGalleryImages((prev) => [...prev, ...uploadedUrls].slice(0, 10));
+      }
+    } catch (err: unknown) {
+      setGalleryError(
+        err instanceof Error ? err.message : "Failed to upload gallery images."
+      );
+    } finally {
+      setUploadingGallery(false);
+    }
+  };
 
   return (
     <>
@@ -221,18 +291,182 @@ export function ProjectSharedDetailsSection({
           </div>
         </div>
 
-        {/* Line 4: Detailed Case Study Overview right below */}
-        <div>
-          <Label htmlFor="project-overview" className="mb-1.5">
-            Detailed Case Study Overview
-          </Label>
-          <Textarea
-            id="project-overview"
-            rows={3}
-            value={overview}
-            onChange={(e) => setOverview(e.target.value)}
-            placeholder="In-depth breakdown of the architecture, editing workflow, challenges solved, and final delivery..."
-          />
+        {/* Line 4: Project Subtype + Detailed Case Study Overview */}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+          <div className="md:col-span-4">
+            <Label htmlFor="project-subtype" className="mb-1.5">
+              Project Subtype / Discipline Badge
+            </Label>
+            <select
+              id="project-subtype"
+              value={projectSubtype}
+              onChange={(e) => setProjectSubtype(e.target.value)}
+              className="w-full h-10 px-3 rounded-xl bg-[#18181b] border border-white/15 text-white font-mono-custom text-xs focus:outline-none focus:ring-2 focus:ring-white/30"
+            >
+              <option value="">Auto-Detect from Tags &amp; Title</option>
+              {subtypeOptions.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <p className="font-mono-custom text-[10px] text-[#666] mt-1.5">
+              Displayed on archive cards, category filters, and detail page header.
+            </p>
+          </div>
+
+          <div className="md:col-span-8">
+            <Label htmlFor="project-overview" className="mb-1.5">
+              Detailed Case Study Overview
+            </Label>
+            <Textarea
+              id="project-overview"
+              rows={3}
+              value={overview}
+              onChange={(e) => setOverview(e.target.value)}
+              placeholder="In-depth breakdown of the architecture, editing workflow, challenges solved, and final delivery..."
+            />
+          </div>
+        </div>
+      </Card>
+
+      {/* Case Study Story (Challenge / Solution / Impact), Custom Highlights & Multi-Image Gallery */}
+      <Card className="p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+          <h3 className="font-mono-custom text-xs uppercase tracking-wider text-white/70">
+            Dynamic Case Study Narrative, Highlights &amp; Visual Gallery
+          </h3>
+          <span className="font-mono-custom text-[11px] text-[#666]">
+            Optional — tailored defaults apply if left blank
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <Label htmlFor="project-challenge" className="mb-1.5">
+              01 // Challenge / Brief
+            </Label>
+            <Textarea
+              id="project-challenge"
+              rows={3}
+              value={challenge}
+              onChange={(e) => setChallenge(e.target.value)}
+              placeholder="What core technical or creative problem did this project solve?"
+            />
+          </div>
+
+          <div>
+            <Label htmlFor="project-solution" className="mb-1.5">
+              02 // Solution / Architecture
+            </Label>
+            <Textarea
+              id="project-solution"
+              rows={3}
+              value={solution}
+              onChange={(e) => setSolution(e.target.value)}
+              placeholder="How did you architect, edit, or build the solution?"
+            />
+          </div>
+
+          <div>
+            <Label htmlFor="project-impact" className="mb-1.5">
+              03 // Impact / Outcome
+            </Label>
+            <Textarea
+              id="project-impact"
+              rows={3}
+              value={impact}
+              onChange={(e) => setImpact(e.target.value)}
+              placeholder="Key measurable outcome, speed gain, or client result..."
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <div className="lg:col-span-6">
+            <Label htmlFor="project-highlights" className="mb-1.5">
+              Custom Highlights / Scope Bullets (one per line, max 12)
+            </Label>
+            <Textarea
+              id="project-highlights"
+              rows={4}
+              value={highlightsInput}
+              onChange={(e) => setHighlightsInput(e.target.value)}
+              placeholder={"Engineered offline-first sync queue with Supabase\nBuilt native system-tray alerts in Tauri v2 (Rust)"}
+              className="font-mono-custom text-xs"
+            />
+          </div>
+
+          <div className="lg:col-span-6 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <Label>
+                Additional Gallery Images ({galleryImages.length} / 10)
+              </Label>
+              <label className="px-2.5 py-1 rounded-lg bg-white text-black hover:bg-neutral-200 font-sans font-medium text-xs cursor-pointer transition-all inline-flex items-center gap-1.5 shrink-0">
+                {uploadingGallery ? (
+                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Upload className="h-3 w-3" aria-hidden="true" />
+                )}
+                <span>{uploadingGallery ? "Uploading..." : "Add Frames"}</span>
+                <input
+                  type="file"
+                  multiple
+                  accept="image/png,image/jpeg,image/webp,image/avif"
+                  disabled={uploadingGallery || galleryImages.length >= 10}
+                  onChange={(e) => {
+                    void handleGalleryUpload(e.target.files);
+                    e.target.value = "";
+                  }}
+                  className="hidden"
+                />
+              </label>
+            </div>
+
+            {galleryError && (
+              <div className="p-2 rounded-lg bg-red-950/40 border border-red-800/40 text-red-200 text-[11px] font-mono-custom">
+                {galleryError}
+              </div>
+            )}
+
+            {galleryImages.length === 0 ? (
+              <div className="h-[104px] rounded-xl border border-dashed border-white/15 bg-[#18181b] flex flex-col items-center justify-center text-center px-4 gap-1.5">
+                <ImagePlus className="h-4 w-4 text-[#666]" aria-hidden="true" />
+                <p className="font-mono-custom text-[11px] text-[#777]">
+                  Upload extra desktop/mobile screens or color-grade stills for the lightbox gallery.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                {galleryImages.map((imgUrl, idx) => (
+                  <div
+                    key={`${imgUrl}-${idx}`}
+                    className="group relative aspect-video rounded-lg overflow-hidden bg-black border border-white/15"
+                  >
+                    <Image
+                      src={imgUrl}
+                      alt={`Gallery frame ${idx + 1}`}
+                      fill
+                      unoptimized
+                      className="object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setGalleryImages((prev) =>
+                          prev.filter((_, i) => i !== idx)
+                        )
+                      }
+                      aria-label={`Remove gallery image ${idx + 1}`}
+                      className="absolute top-1 right-1 w-6 h-6 rounded-md bg-black/80 hover:bg-red-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                    >
+                      <Trash2 className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </Card>
 

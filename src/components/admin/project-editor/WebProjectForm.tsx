@@ -33,13 +33,15 @@ export function WebProjectForm({ mode, initialProject }: WebProjectFormProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!liveUrl.trim()) {
-      shared.setErrorMessage("Live URL is required for Web projects.");
+    if (!liveUrl.trim() && !githubUrl.trim()) {
+      shared.setErrorMessage(
+        "Please provide either a Live Website URL or a GitHub Repository URL."
+      );
       return;
     }
 
     await shared.submitProject({
-      live_url: liveUrl.trim(),
+      live_url: liveUrl.trim() || null,
       github_url: githubUrl.trim() || null,
       can_embed: false,
       preview_mode: "fallback",
@@ -81,14 +83,13 @@ export function WebProjectForm({ mode, initialProject }: WebProjectFormProps) {
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-3.5 items-end">
             <div className="xl:col-span-4 min-w-0">
               <Label htmlFor="project-live-url" className="mb-1.5">
-                Live Website URL *
+                Live Website URL (or GitHub below)
               </Label>
               <Input
                 id="project-live-url"
                 type="url"
                 value={liveUrl}
                 onChange={(e) => setLiveUrl(e.target.value)}
-                required
                 placeholder="https://example.com"
                 className="h-11 py-2"
               />

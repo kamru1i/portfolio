@@ -29,7 +29,7 @@ export interface SpecificSubmissionFields {
   video_id?: string | null;
   aspect_ratio?: AspectRatio;
   // Web specific
-  live_url?: string;
+  live_url?: string | null;
   github_url?: string | null;
   can_embed?: boolean;
   preview_mode?: "iframe" | "fallback";
@@ -108,6 +108,18 @@ export function useProjectSharedForm({
   const [deliverablesInput, setDeliverablesInput] = useState(
     (initialProject?.deliverables ?? []).join(", ")
   );
+  const [projectSubtype, setProjectSubtype] = useState(
+    initialProject?.project_subtype ?? ""
+  );
+  const [highlightsInput, setHighlightsInput] = useState(
+    (initialProject?.highlights ?? []).join("\n")
+  );
+  const [challenge, setChallenge] = useState(initialProject?.challenge ?? "");
+  const [solution, setSolution] = useState(initialProject?.solution ?? "");
+  const [impact, setImpact] = useState(initialProject?.impact ?? "");
+  const [galleryImages, setGalleryImages] = useState<string[]>(
+    initialProject?.gallery_images ?? []
+  );
   const [tagsInput, setTagsInput] = useState((initialProject?.tags ?? []).join(", "));
   const [manualPriority, setManualPriority] = useState<string>(() => {
     if (!initialProject) return "";
@@ -185,6 +197,12 @@ export function useProjectSharedForm({
         .map((d) => d.trim())
         .filter(Boolean);
 
+      const highlights = highlightsInput
+        .split(/\r?\n/)
+        .map((line) => line.replace(/^[\-\•\*]\s*/, "").trim())
+        .filter(Boolean)
+        .slice(0, 12);
+
       const payload = {
         ...(isEdit ? {} : { type: discipline }),
         title: title.trim(),
@@ -195,6 +213,12 @@ export function useProjectSharedForm({
         role: role.trim() || null,
         overview: overview.trim() || null,
         deliverables,
+        project_subtype: projectSubtype.trim() || null,
+        highlights,
+        challenge: challenge.trim() || null,
+        solution: solution.trim() || null,
+        impact: impact.trim() || null,
+        gallery_images: galleryImages.slice(0, 10),
         tags,
         manual_priority: parsedPriority,
         is_published: isPublished,
@@ -276,6 +300,18 @@ export function useProjectSharedForm({
     setOverview,
     deliverablesInput,
     setDeliverablesInput,
+    projectSubtype,
+    setProjectSubtype,
+    highlightsInput,
+    setHighlightsInput,
+    challenge,
+    setChallenge,
+    solution,
+    setSolution,
+    impact,
+    setImpact,
+    galleryImages,
+    setGalleryImages,
     tagsInput,
     setTagsInput,
     manualPriority,

@@ -1,19 +1,30 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { m } from "motion/react";
 import { ArrowRight } from "lucide-react";
 import { HairlineRule } from "@/components/common/HairlineRule";
-import { HOME_MILESTONES_SUMMARY, HOME_COUNTERS } from "@/lib/home-sections-data";
+import { HOME_MILESTONES_SUMMARY, HOME_COUNTERS, type StatItem } from "@/lib/home-sections-data";
 import { EditorialListCard } from "@/components/common/EditorialListCard";
 import { SectionBadge } from "@/components/common/SectionBadge";
 import { OdometerCounters } from "./OdometerCounters";
 
-export function AwardsSection() {
+interface AwardsSectionProps {
+  publishedWorksCount?: number;
+}
+
+export function AwardsSection({ publishedWorksCount }: AwardsSectionProps = {}) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const milestones = HOME_MILESTONES_SUMMARY;
-  const counters = HOME_COUNTERS;
+  const counters = useMemo<StatItem[]>(() => {
+    if (!publishedWorksCount || publishedWorksCount <= 0) {
+      return HOME_COUNTERS;
+    }
+    return HOME_COUNTERS.map((stat, idx) =>
+      idx === 0 ? { ...stat, target: publishedWorksCount } : stat
+    );
+  }, [publishedWorksCount]);
 
   return (
     <section id="recognitions" className="w-full pt-20 md:pt-28 pb-32 md:pb-48 select-none">

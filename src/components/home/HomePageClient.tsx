@@ -55,7 +55,7 @@ export function HomePageClient({ initialProjects }: HomePageClientProps) {
           <ServicesSection />
 
           {/* Section 5: Milestones, Recognitions & Counters */}
-          <AwardsSection />
+          <AwardsSection publishedWorksCount={initialProjects.length} />
 
           {/* Section 6: Frequently Asked Questions */}
           <FaqSection />

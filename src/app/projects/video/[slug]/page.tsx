@@ -4,6 +4,10 @@ import Image from "next/image";
 import { Metadata } from "next";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Film } from "lucide-react";
 import { getProjectBySlugOrId, getPublishedProjects } from "@/lib/projects-service";
+import {
+  getSubtypeDefinition,
+  resolveProjectHighlights,
+} from "@/lib/project-taxonomy";
 import { resolvePlayableEmbedUrl } from "@/lib/video-metadata";
 import {
   isNextImageOptimizedUrl,
@@ -14,6 +18,7 @@ import {
 import { Navigation } from "@/components/layout/Navigation";
 import { CurtainFooter } from "@/components/layout/CurtainFooter";
 import { HairlineRule } from "@/components/common/HairlineRule";
+import { ProjectGalleryGrid } from "@/components/works/ProjectGalleryGrid";
 
 export const revalidate = 60;
 
@@ -118,6 +123,12 @@ export default async function VideoProjectDetailPage({ params }: VideoProjectPag
         project.videoType === "local")
   );
   const format = project.format || "16:9";
+  const subtype = getSubtypeDefinition(project);
+  const projectHighlights = resolveProjectHighlights(project);
+  const galleryImages = (project.galleryImages || []).filter(Boolean);
+  const hasCaseStudyNarrative = Boolean(
+    project.challenge || project.solution || project.impact
+  );
   const playerContainerClasses = getVideoPlayerContainerClasses(format);
   const canonicalSlug = project.slug || project.id;
   const canonicalUrl = `https://kamrulislam.me/projects/video/${canonicalSlug}`;
@@ -203,7 +214,7 @@ export default async function VideoProjectDetailPage({ params }: VideoProjectPag
               {/* Category Pill Badge */}
               <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/8 border border-white/10 text-white/80 text-xs font-mono uppercase tracking-wider">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                <span>VIDEO POST-PRODUCTION // {format}</span>
+                <span>{`${subtype.label} // ${format}`}</span>
               </div>
 
               {/* Client Attribution Badge */}
@@ -326,12 +337,47 @@ export default async function VideoProjectDetailPage({ params }: VideoProjectPag
                     {project.overview}
                   </p>
                 )}
+
+                {hasCaseStudyNarrative && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4">
+                    {project.challenge && (
+                      <div className="p-5 rounded-xl bg-white/3 border border-white/10 space-y-2">
+                        <span className="font-mono-custom text-[11px] uppercase tracking-wider text-[#888] block">
+                          01 // Brief &amp; Challenge
+                        </span>
+                        <p className="font-mono-custom text-xs text-[#bbb] leading-relaxed">
+                          {project.challenge}
+                        </p>
+                      </div>
+                    )}
+                    {project.solution && (
+                      <div className="p-5 rounded-xl bg-white/3 border border-white/10 space-y-2">
+                        <span className="font-mono-custom text-[11px] uppercase tracking-wider text-[#888] block">
+                          02 // Creative Approach
+                        </span>
+                        <p className="font-mono-custom text-xs text-[#bbb] leading-relaxed">
+                          {project.solution}
+                        </p>
+                      </div>
+                    )}
+                    {project.impact && (
+                      <div className="p-5 rounded-xl bg-emerald-500/6 border border-emerald-400/25 space-y-2">
+                        <span className="font-mono-custom text-[11px] uppercase tracking-wider text-emerald-400 block">
+                          03 // Outcome
+                        </span>
+                        <p className="font-mono-custom text-xs text-white/90 leading-relaxed">
+                          {project.impact}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </section>
 
           {/* ============================================================ */}
-          {/* SECTION 2: Role & Post-Production Responsibilities           */}
+          {/* SECTION 2: Role & Post-Production Highlights                 */}
           {/* ============================================================ */}
           <section className="w-full mb-20 md:mb-28">
             <HairlineRule className="mb-12 md:mb-16" />
@@ -339,7 +385,7 @@ export default async function VideoProjectDetailPage({ params }: VideoProjectPag
             <div className="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 items-start">
               <div className="md:col-span-4">
                 <span className="inline-block px-3.5 py-1 rounded-full bg-white/8 border border-white/10 text-white/80 text-xs font-mono uppercase tracking-wider mb-4">
-                  RESPONSIBILITIES
+                  HIGHLIGHTS &amp; SCOPE
                 </span>
                 <h2 className="font-gambarino text-3xl sm:text-4xl text-white tracking-tight">
                   Creative &amp; Technical Execution
@@ -350,20 +396,13 @@ export default async function VideoProjectDetailPage({ params }: VideoProjectPag
               </div>
 
               <div className="md:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {[
-                  "Raw footage ingestion, hero take selection, and narrative scene assembly.",
-                  "Pacing, rhythm, beat-matching, and narrative continuity timing.",
-                  "Audio noise reduction, dialogue enhancement, and multi-track sound mixing.",
-                  "Color grading, chromatic balance, shot exposure matching, and visual mood.",
-                  "Motion graphics integration, animated title cards, lower thirds, and kinetic typography.",
-                  "Aspect-ratio formatting, multi-platform optimization, and delivery mastering.",
-                ].map((duty, idx) => (
+                {projectHighlights.map((duty, idx) => (
                   <div
                     key={idx}
                     className="p-5 rounded-xl bg-white/2 border border-white/10 flex items-start gap-3"
                   >
                     <span className="font-mono-custom text-xs text-emerald-400 font-bold shrink-0 mt-0.5">
-                      0{idx + 1}
+                      {String(idx + 1).padStart(2, "0")}
                     </span>
                     <p className="font-mono-custom text-xs sm:text-sm text-[#aaa] leading-relaxed">
                       {duty}
@@ -373,6 +412,36 @@ export default async function VideoProjectDetailPage({ params }: VideoProjectPag
               </div>
             </div>
           </section>
+
+          {/* ============================================================ */}
+          {/* OPTIONAL SECTION: Storyboard & Still Frames Gallery          */}
+          {/* ============================================================ */}
+          {galleryImages.length > 0 && (
+            <section className="w-full mb-20 md:mb-28">
+              <HairlineRule className="mb-12 md:mb-16" />
+
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 items-start">
+                <div className="md:col-span-4">
+                  <span className="inline-block px-3.5 py-1 rounded-full bg-white/8 border border-white/10 text-white/80 text-xs font-mono uppercase tracking-wider mb-4">
+                    STILLS &amp; FRAMES
+                  </span>
+                  <h2 className="font-gambarino text-3xl sm:text-4xl text-white tracking-tight">
+                    Visual Frames Gallery
+                  </h2>
+                  <p className="font-mono-custom text-xs text-[#888] mt-2 leading-relaxed">
+                    Click any frame to inspect full-resolution color grade and composition.
+                  </p>
+                </div>
+
+                <div className="md:col-span-8">
+                  <ProjectGalleryGrid
+                    projectTitle={project.title}
+                    images={galleryImages}
+                  />
+                </div>
+              </div>
+            </section>
+          )}
 
           {/* ============================================================ */}
           {/* SECTION 3: Tools & Production Stack                          */}

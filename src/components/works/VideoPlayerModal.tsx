@@ -130,15 +130,19 @@ function VideoPlayerModalContent({
 
   const url = project.videoUrl || "";
   const safeExternalUrl = toSafeExternalUrl(url);
+  const safeVideoUrl =
+    safeExternalUrl ||
+    (url.startsWith("/") && !url.startsWith("//") ? url : undefined);
   const provider = detectVideoProvider(url);
-  const embedUrl = resolvePlayableEmbedUrl(url, {
+  const embedUrl = resolvePlayableEmbedUrl(safeVideoUrl || url, {
     autoplay: true,
     privacyEnhanced: true,
   });
 
   const isDirectVideo =
+    Boolean(safeVideoUrl) &&
     (provider === "local" ||
-      (!embedUrl && Boolean(url.match(/\.(mp4|webm|ogg|mov)(\?.*)?$/i)))) &&
+      (!embedUrl && Boolean(safeVideoUrl?.match(/\.(mp4|webm|ogg|mov)(\?.*)?$/i)))) &&
     failedVideoId !== project.id;
   const fallbackThumbnail = project.previewImageUrl || project.thumbnail;
 
@@ -251,11 +255,11 @@ function VideoPlayerModalContent({
               allowFullScreen
               className="w-full h-full block border-0"
             />
-          ) : isDirectVideo && url ? (
+          ) : isDirectVideo && safeVideoUrl ? (
             /* Direct MP4 / HTML5 Video Player — fills 100% of media viewport full-bleed */
             <video
               ref={videoRef}
-              src={url}
+              src={safeVideoUrl}
               poster={fallbackThumbnail}
               autoPlay
               playsInline

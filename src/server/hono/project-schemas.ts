@@ -1,8 +1,17 @@
 import { z } from "zod";
+import { VALID_PROJECT_SUBTYPES } from "@/lib/project-taxonomy";
 
 const projectTypeSchema = z.enum(["video", "web"], {
   error: "Project type must be either 'video' or 'web'.",
 });
+
+const projectSubtypeSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .refine((val) => val === "" || VALID_PROJECT_SUBTYPES.has(val), {
+    message: "Invalid project subtype.",
+  });
 
 const videoProviderSchema = z.enum([
   "youtube",
@@ -44,6 +53,12 @@ const sharedProjectFields = {
   role: z.string().max(150).nullable().optional(),
   overview: z.string().max(8000).nullable().optional(),
   deliverables: z.array(z.string().max(120)).max(20).optional(),
+  project_subtype: projectSubtypeSchema.nullable().optional(),
+  highlights: z.array(z.string().max(300)).max(12).optional(),
+  challenge: z.string().max(3000).nullable().optional(),
+  solution: z.string().max(3000).nullable().optional(),
+  impact: z.string().max(1500).nullable().optional(),
+  gallery_images: z.array(z.string().max(2000)).max(10).optional(),
   tags: z.array(z.string().max(80)).max(30).optional(),
   video_url: z.string().max(2000).nullable().optional(),
   video_provider: videoProviderSchema.nullable().optional(),
