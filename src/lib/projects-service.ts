@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { createClient } from "./supabase/server";
 import { createPublicClient } from "./supabase/public";
+import { verifyAdminSession } from "./supabase/admin-auth";
 import { PORTFOLIO_DATA, PortfolioProject } from "./portfolio-data";
 import {
   ProjectInsert,
@@ -1041,5 +1042,100 @@ export async function togglePublishProject(id: string, currentState: boolean): P
     is_published: newState,
     published_at: newState ? new Date().toISOString() : null,
   });
+}
+
+/**
+ * Admin-only draft/live preview lookup by slug or UUID (ignores `is_published` filter).
+ * Strictly verifies admin session first so unpublished drafts are never leaked publicly.
+ */
+export async function getProjectBySlugOrIdForAdminPreview(
+  slugOrId: string
+): Promise<{ project: PortfolioProject; isDraft: boolean; recordId: string } | null> {
+  const trimmedKey = slugOrId.trim();
+  const isUuid = UUID_REGEX.test(trimmedKey);
+  const isSafeSlug = SAFE_SLUG_REGEX.test(trimmedKey);
+  if (!isUuid && !isSafeSlug) {
+    return null;
+  }
+
+  const { user, isAdmin } = await verifyAdminSession();
+  if (!user || !isAdmin) {
+    return null;
+  }
+
+  const supabase = await createClient();
+  if (!supabase) {
+    return null;
+  }
+
+  const { data, error } = isUuid
+    ? await supabase.from("projects").select("*").eq("id", trimmedKey).maybeSingle()
+    : await supabase.from("projects").select("*").eq("slug", trimmedKey).maybeSingle();
+
+  if (error || !data) {
+    return null;
+  }
+
+  const normalized = normalizeProjectRecord(data as ProjectRecord);
+  return {
+    project: mapProjectRecordToPortfolio(normalized),
+    isDraft: !normalized.is_published,
+    recordId: normalized.id,
+  };
+}
+
+/**
+ * Persists a drag-and-drop priority order for a single discipline (`video` or `web`).
+ * Clears `manual_priority` on the batch first, then assigns sequential 1..N priorities
+ * in order so the PostgreSQL priority-shift trigger never collides with stale ranks.
+ */
+export async function reorderProjectPriorities(
+  discipline: "video" | "web",
+  orderedIds: string[]
+): Promise<{ updatedCount: number }> {
+  const supabase = await createClient();
+  if (!supabase) {
+    throw new Error("Supabase is not configured.");
+  }
+
+  const uniqueValidIds = Array.from(
+    new Set(
+      orderedIds
+        .map((id) => id.trim())
+        .filter((id) => UUID_REGEX.test(id))
+    )
+  ).slice(0, 100);
+
+  if (uniqueValidIds.length === 0) {
+    throw new Error("At least one valid project ID is required for reordering.");
+  }
+
+  // Step 1: Clear priorities on the reordered group (NULL does not fire trg_shift_project_priorities)
+  const { error: clearError } = await supabase
+    .from("projects")
+    .update({ manual_priority: null, sort_order: 0 })
+    .eq("type", discipline)
+    .in("id", uniqueValidIds);
+
+  if (clearError) {
+    throw new Error(`Failed to reset priorities before reordering: ${clearError.message}`);
+  }
+
+  // Step 2: Assign 1..N sequentially so every rank lands deterministically
+  for (let i = 0; i < uniqueValidIds.length; i += 1) {
+    const rank = i + 1;
+    const { error: stepError } = await supabase
+      .from("projects")
+      .update({ manual_priority: rank, sort_order: rank })
+      .eq("id", uniqueValidIds[i])
+      .eq("type", discipline);
+
+    if (stepError) {
+      throw new Error(`Failed to save priority #${rank}: ${stepError.message}`);
+    }
+  }
+
+  revalidateProjectRoutes();
+  return { updatedCount: uniqueValidIds.length };
 }
 

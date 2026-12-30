@@ -4,7 +4,11 @@ import Image from "next/image";
 import { Metadata } from "next";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Globe } from "lucide-react";
 import { GitHubBrandIcon } from "@/components/common/BrandIcons";
-import { getProjectBySlugOrId, getPublishedProjects } from "@/lib/projects-service";
+import {
+  getProjectBySlugOrId,
+  getProjectBySlugOrIdForAdminPreview,
+  getPublishedProjects,
+} from "@/lib/projects-service";
 import {
   getSubtypeDefinition,
   resolveProjectHighlights,
@@ -18,6 +22,7 @@ import {
 import { Navigation } from "@/components/layout/Navigation";
 import { CurtainFooter } from "@/components/layout/CurtainFooter";
 import { HairlineRule } from "@/components/common/HairlineRule";
+import { AnalyticsViewTracker } from "@/components/common/AnalyticsViewTracker";
 import { ProjectGalleryGrid } from "@/components/works/ProjectGalleryGrid";
 import { CopyShareLinkButton } from "@/components/works/CopyShareLinkButton";
 
@@ -25,6 +30,7 @@ export const revalidate = 60;
 
 interface WebProjectPageProps {
   params: Promise<{ slug: string }>;
+  searchParams?: Promise<{ preview?: string }>;
 }
 
 export async function generateStaticParams() {
@@ -44,7 +50,8 @@ export async function generateMetadata({
 
   if (!project || project.type !== "web") {
     return {
-      title: "Web Project Not Found",
+      title: "Web Project Preview",
+      robots: { index: false, follow: false },
     };
   }
 
@@ -72,9 +79,26 @@ export async function generateMetadata({
   };
 }
 
-export default async function WebProjectDetailPage({ params }: WebProjectPageProps) {
+export default async function WebProjectDetailPage({
+  params,
+  searchParams,
+}: WebProjectPageProps) {
   const { slug } = await params;
-  const project = await getProjectBySlugOrId(slug);
+  const resolvedSearch = searchParams ? await searchParams : undefined;
+  const wantsDraftPreview = resolvedSearch?.preview === "draft";
+
+  let project = await getProjectBySlugOrId(slug);
+  let isDraftPreview = false;
+  let draftRecordId: string | null = null;
+
+  if ((!project || project.type !== "web") && wantsDraftPreview) {
+    const adminPreview = await getProjectBySlugOrIdForAdminPreview(slug);
+    if (adminPreview && adminPreview.project.type === "web") {
+      project = adminPreview.project;
+      isDraftPreview = adminPreview.isDraft;
+      draftRecordId = adminPreview.recordId;
+    }
+  }
 
   if (!project || project.type !== "web") {
     notFound();
@@ -169,9 +193,46 @@ export default async function WebProjectDetailPage({ params }: WebProjectPagePro
       {/* Global Fixed Navigation */}
       <Navigation isRevealed={true} />
 
+      {/* Privacy-Friendly Project View Counter (skipped during admin draft preview) */}
+      {!isDraftPreview && (
+        <AnalyticsViewTracker
+          eventType="project_view"
+          targetKey={canonicalSlug}
+          targetLabel={project.title}
+          targetType="web"
+        />
+      )}
+
       {/* Main Detail Canvas */}
       <main className="relative z-10 w-full bg-black min-h-screen text-white pt-32 sm:pt-36 md:pt-40 pb-24 mb-[520px] sm:mb-[580px] md:mb-[640px] lg:mb-[700px] shadow-[0_40px_80px_rgba(0,0,0,0.95)] overflow-x-clip">
         <div className="mx-auto w-full max-w-[1440px] px-5 sm:px-8 md:px-12 lg:px-16">
+          {/* Admin Unpublished Draft Preview Banner */}
+          {isDraftPreview && (
+            <div className="mb-8 px-4 sm:px-5 py-3.5 rounded-2xl bg-amber-500/12 border border-amber-400/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 font-mono-custom text-xs text-amber-200">
+                <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0" />
+                <span>
+                  <strong className="text-amber-300 uppercase">Draft Preview Mode</strong> — This unpublished project is only visible to signed-in admins.
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {draftRecordId && (
+                  <Link
+                    href={`/admin/projects/${draftRecordId}/edit`}
+                    className="px-3.5 py-1.5 rounded-full bg-amber-400 text-black font-mono-custom text-[11px] font-semibold uppercase tracking-wider hover:bg-amber-300 transition-colors"
+                  >
+                    Edit Draft
+                  </Link>
+                )}
+                <Link
+                  href="/admin?tab=drafts"
+                  className="px-3.5 py-1.5 rounded-full bg-white/10 text-white font-mono-custom text-[11px] uppercase tracking-wider hover:bg-white/20 transition-colors"
+                >
+                  Back to Admin
+                </Link>
+              </div>
+            </div>
+          )}
           {/* Breadcrumb / Back Navigation */}
           <div className="mb-8 sm:mb-12">
             <Link

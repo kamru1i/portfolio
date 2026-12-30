@@ -16,8 +16,12 @@ import {
   Eye,
   EyeOff,
   Loader2,
+  Download,
+  StickyNote,
+  Save,
 } from "lucide-react";
 import type { ContactInquiryRecord } from "@/lib/inquiries-service";
+import { buildInquiriesCsv } from "@/lib/inquiry-csv";
 import { swrJsonFetcher } from "@/lib/swr-fetcher";
 import { InquiryStatus } from "@/types/database";
 import { Badge } from "@/components/ui/badge";
@@ -55,6 +59,9 @@ export default function AdminInquiriesPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+  const [savingNoteId, setSavingNoteId] = useState<string | null>(null);
   const [confirmDeleteInquiry, setConfirmDeleteInquiry] =
     useState<ContactInquiryRecord | null>(null);
 
@@ -76,7 +83,8 @@ export default function AdminInquiriesPage() {
           item.email.toLowerCase().includes(q) ||
           (item.company?.toLowerCase().includes(q) ?? false) ||
           item.project_type.toLowerCase().includes(q) ||
-          item.details.toLowerCase().includes(q)
+          item.details.toLowerCase().includes(q) ||
+          (item.admin_notes?.toLowerCase().includes(q) ?? false)
         );
       }
       return true;
@@ -110,6 +118,56 @@ export default function AdminInquiriesPage() {
     } finally {
       setUpdatingId(null);
     }
+  };
+
+  const handleSaveNotes = async (inquiry: ContactInquiryRecord) => {
+    const draftValue = noteDrafts[inquiry.id] ?? inquiry.admin_notes ?? "";
+    try {
+      setSavingNoteId(inquiry.id);
+      const res = await fetch(`/api/admin/inquiries/${inquiry.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ admin_notes: draftValue.trim() || null }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to save private note");
+      }
+      await mutate(
+        (curr) => ({
+          ...curr,
+          inquiries: (curr?.inquiries ?? []).map((item) =>
+            item.id === inquiry.id ? data.inquiry : item
+          ),
+        }),
+        { revalidate: false }
+      );
+      setEditingNoteId(null);
+      toast.success("Private inquiry note saved.");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to save note");
+    } finally {
+      setSavingNoteId(null);
+    }
+  };
+
+  const handleExportCsv = () => {
+    if (filteredInquiries.length === 0) {
+      toast.error("No inquiries available to export.");
+      return;
+    }
+    const csvContent = buildInquiriesCsv(filteredInquiries);
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `kamrul-inquiries-${activeTab}-${dateStamp}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast.success(`Exported ${filteredInquiries.length} inquiries to CSV.`);
   };
 
   const handleDeleteConfirm = async () => {
@@ -153,17 +211,29 @@ export default function AdminInquiriesPage() {
           </p>
         </div>
 
-        <Link
-          href="/admin"
-          className={buttonVariants({
-            variant: "secondary",
-            size: "default",
-            className: "self-start sm:self-center",
-          })}
-        >
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Back to Overview</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center">
+          <Button
+            type="button"
+            variant="secondary"
+            size="default"
+            onClick={handleExportCsv}
+            disabled={loading || filteredInquiries.length === 0}
+          >
+            <Download className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+            <span>Export CSV ({filteredInquiries.length})</span>
+          </Button>
+
+          <Link
+            href="/admin"
+            className={buttonVariants({
+              variant: "secondary",
+              size: "default",
+            })}
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Back to Overview</span>
+          </Link>
+        </div>
       </div>
 
       {/* Notice if SQL migration has not been run yet */}
@@ -462,6 +532,89 @@ export default function AdminInquiriesPage() {
                 {/* Brief Message */}
                 <div className="p-4 rounded-xl bg-black/40 border border-white/8 font-sans text-sm text-white/90 whitespace-pre-wrap leading-relaxed select-text">
                   {inquiry.details}
+                </div>
+
+                {/* Private Internal Admin Quick-Notes */}
+                <div className="pt-2 border-t border-white/6 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-mono-custom text-[11px] uppercase tracking-wider text-amber-300/90">
+                      <StickyNote className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Private Admin Notes</span>
+                    </span>
+
+                    {editingNoteId !== inquiry.id && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="xs"
+                        onClick={() => {
+                          setNoteDrafts((prev) => ({
+                            ...prev,
+                            [inquiry.id]: inquiry.admin_notes || "",
+                          }));
+                          setEditingNoteId(inquiry.id);
+                        }}
+                      >
+                        <span>{inquiry.admin_notes ? "Edit Note" : "+ Add Note"}</span>
+                      </Button>
+                    )}
+                  </div>
+
+                  {editingNoteId === inquiry.id ? (
+                    <div className="space-y-2.5">
+                      <textarea
+                        rows={3}
+                        maxLength={2000}
+                        value={noteDrafts[inquiry.id] ?? ""}
+                        onChange={(e) =>
+                          setNoteDrafts((prev) => ({
+                            ...prev,
+                            [inquiry.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="Add private quote, call summary, or follow-up reminder (never shown to clients)..."
+                        className="w-full rounded-xl bg-black/50 border border-amber-500/30 px-3.5 py-2.5 text-xs font-mono-custom text-white placeholder:text-[#666] focus:outline-none focus:border-amber-400 resize-y"
+                      />
+                      <div className="flex items-center justify-end gap-2">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="xs"
+                          disabled={savingNoteId === inquiry.id}
+                          onClick={() => setEditingNoteId(null)}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="default"
+                          size="xs"
+                          disabled={savingNoteId === inquiry.id}
+                          onClick={() => void handleSaveNotes(inquiry)}
+                        >
+                          {savingNoteId === inquiry.id ? (
+                            <>
+                              <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                              <span>Saving...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Save className="h-3 w-3" aria-hidden="true" />
+                              <span>Save Note</span>
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : inquiry.admin_notes ? (
+                    <div className="px-3.5 py-2.5 rounded-xl bg-amber-500/6 border border-amber-500/20 font-mono-custom text-xs text-amber-100/90 whitespace-pre-wrap select-text">
+                      {inquiry.admin_notes}
+                    </div>
+                  ) : (
+                    <p className="font-mono-custom text-[11px] text-[#666]">
+                      No internal notes yet — record quoted pricing, scope notes, or follow-up dates.
+                    </p>
+                  )}
                 </div>
               </Card>
             );

@@ -13,10 +13,16 @@ import {
   Sparkles,
   Layers,
   Loader2,
+  BarChart3,
+  Eye,
+  Play,
+  ShieldCheck,
+  GripVertical,
 } from "lucide-react";
 import { ProjectRecord } from "@/types/project";
 import type { ContactInquiryRecord } from "@/lib/inquiries-service";
 import type { CvDocumentRecord } from "@/lib/document-categories";
+import type { AnalyticsSummary } from "@/lib/analytics-service";
 import { getDisplayDomain } from "@/lib/url-utils";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -28,6 +34,7 @@ interface AdminExecutiveOverviewProps {
   inquiries: ContactInquiryRecord[];
   cvDocuments: CvDocumentRecord[];
   activeCvDocument: CvDocumentRecord | null;
+  analyticsSummary?: AnalyticsSummary | null;
   loading: boolean;
   togglingId: string | null;
   onSelectProjectsTab: (tab: AdminProjectSubTab) => void;
@@ -61,6 +68,7 @@ export function AdminExecutiveOverview({
   inquiries,
   cvDocuments,
   activeCvDocument,
+  analyticsSummary,
   loading,
   togglingId,
   onSelectProjectsTab,
@@ -101,13 +109,27 @@ export function AdminExecutiveOverview({
   return (
     <div className="space-y-7">
       {/* Top Executive Header */}
-      <div>
-        <h1 className="font-gambarino text-3xl sm:text-4xl text-white font-normal uppercase tracking-tight">
-          Dashboard Overview
-        </h1>
-        <p className="font-mono-custom text-xs sm:text-sm text-[#888] mt-1">
-          Executive command center across portfolio works, client inquiries, and active CV.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="font-gambarino text-3xl sm:text-4xl text-white font-normal uppercase tracking-tight">
+            Dashboard Overview
+          </h1>
+          <p className="font-mono-custom text-xs sm:text-sm text-[#888] mt-1">
+            Executive command center across portfolio works, analytics, client inquiries, and active CV.
+          </p>
+        </div>
+
+        <Link
+          href="/admin/security"
+          className={buttonVariants({
+            variant: "secondary",
+            size: "sm",
+            className: "self-start sm:self-auto shrink-0",
+          })}
+        >
+          <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+          <span>Security &amp; Password</span>
+        </Link>
       </div>
 
       {/* Section 1: Interactive Project Overview Stat Cards */}
@@ -501,6 +523,109 @@ export function AdminExecutiveOverview({
         </Card>
       </div>
 
+      {/* Section 2b: Lightweight Privacy-Friendly Engagement Analytics */}
+      <Card className="p-4 sm:p-6 bg-[#121212]/90 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-emerald-500/12 border border-emerald-500/25 flex items-center justify-center text-emerald-400 shrink-0 mt-0.5 sm:mt-0">
+              <BarChart3 className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <div>
+              <h2 className="font-sans text-sm font-semibold text-white">
+                Engagement Pulse (Privacy-Friendly Analytics)
+              </h2>
+              <p className="font-mono-custom text-[11px] text-[#777]">
+                Cookie-free anonymous counts for case study views, video modal plays, and CV PDF downloads
+              </p>
+            </div>
+          </div>
+
+          <Badge
+            variant={analyticsSummary?.storageMode === "supabase" ? "success" : "default"}
+            className="self-start sm:self-auto text-[10px]"
+          >
+            {analyticsSummary?.storageMode === "supabase"
+              ? "● Supabase PostgreSQL"
+              : "○ Runtime Memory"}
+          </Badge>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="p-4 rounded-xl bg-white/3 border border-white/8 flex items-center justify-between">
+            <div>
+              <span className="font-mono-custom text-[10px] uppercase tracking-wider text-[#888] block">
+                Project Detail Views
+              </span>
+              <span className="text-2xl font-semibold text-white mt-0.5 block">
+                {analyticsSummary ? analyticsSummary.totals.projectViews : "—"}
+              </span>
+            </div>
+            <Eye className="h-5 w-5 text-purple-400/80" aria-hidden="true" />
+          </div>
+
+          <div className="p-4 rounded-xl bg-white/3 border border-white/8 flex items-center justify-between">
+            <div>
+              <span className="font-mono-custom text-[10px] uppercase tracking-wider text-[#888] block">
+                Video Plays
+              </span>
+              <span className="text-2xl font-semibold text-white mt-0.5 block">
+                {analyticsSummary ? analyticsSummary.totals.videoPlays : "—"}
+              </span>
+            </div>
+            <Play className="h-5 w-5 text-sky-400/80" aria-hidden="true" />
+          </div>
+
+          <div className="p-4 rounded-xl bg-white/3 border border-white/8 flex items-center justify-between">
+            <div>
+              <span className="font-mono-custom text-[10px] uppercase tracking-wider text-[#888] block">
+                CV / Document Downloads
+              </span>
+              <span className="text-2xl font-semibold text-emerald-400 mt-0.5 block">
+                {analyticsSummary ? analyticsSummary.totals.cvDownloads : "—"}
+              </span>
+            </div>
+            <Download className="h-5 w-5 text-emerald-400/80" aria-hidden="true" />
+          </div>
+        </div>
+
+        {analyticsSummary && analyticsSummary.topProjects.length > 0 ? (
+          <div className="space-y-2">
+            <span className="font-mono-custom text-[10px] uppercase tracking-wider text-[#777] block">
+              Top Performing Works
+            </span>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {analyticsSummary.topProjects.map((item, idx) => (
+                <div
+                  key={item.key}
+                  className="px-3.5 py-2.5 rounded-xl bg-white/2 border border-white/8 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="font-mono-custom text-[11px] text-emerald-400 font-semibold shrink-0">
+                      0{idx + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="font-sans text-xs font-medium text-white truncate">
+                        {item.label}
+                      </p>
+                      <span className="font-mono-custom text-[10px] text-[#777]">
+                        {item.views} views · {item.plays} plays
+                      </span>
+                    </div>
+                  </div>
+                  <Badge variant={item.targetType === "video" ? "info" : "purple"} className="text-[9px] shrink-0">
+                    {item.total} total
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="px-4 py-3 rounded-xl bg-white/2 border border-white/6 font-mono-custom text-xs text-[#777]">
+            No project views or video plays recorded yet. Visit any public case study, play a video reel, or download your CV to see live engagement numbers populate here.
+          </div>
+        )}
+      </Card>
+
       {/* Section 3: Homepage Priority #1-#3 Featured Lineup (Video & Web) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Top 3 Video Lineup */}
@@ -515,9 +640,10 @@ export function AdminExecutiveOverview({
             <button
               type="button"
               onClick={() => onSelectProjectsTab("video")}
-              className="inline-flex items-center gap-1 font-mono-custom text-xs text-sky-400 hover:text-sky-300 transition-colors cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1.5 font-mono-custom text-xs text-sky-400 hover:text-sky-300 transition-colors cursor-pointer shrink-0"
             >
-              <span>All Video ({videoProjects})</span>
+              <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Reorder ({videoProjects})</span>
               <ArrowRight className="h-3 w-3" aria-hidden="true" />
             </button>
           </div>
@@ -579,9 +705,10 @@ export function AdminExecutiveOverview({
             <button
               type="button"
               onClick={() => onSelectProjectsTab("web")}
-              className="inline-flex items-center gap-1 font-mono-custom text-xs text-purple-400 hover:text-purple-300 transition-colors cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1.5 font-mono-custom text-xs text-purple-400 hover:text-purple-300 transition-colors cursor-pointer shrink-0"
             >
-              <span>All Web ({webProjects})</span>
+              <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Reorder ({webProjects})</span>
               <ArrowRight className="h-3 w-3" aria-hidden="true" />
             </button>
           </div>
@@ -715,13 +842,28 @@ export function AdminExecutiveOverview({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto pt-2.5 sm:pt-0 border-t border-white/5 sm:border-0 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto pt-2.5 sm:pt-0 border-t border-white/5 sm:border-0 shrink-0">
+                    {!project.is_published && (
+                      <a
+                        href={`/projects/${project.type}/${project.slug || project.id}?preview=draft`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={buttonVariants({
+                          variant: "secondary",
+                          size: "xs",
+                          className: "flex-1 sm:flex-initial justify-center border-amber-500/30 text-amber-300",
+                        })}
+                      >
+                        <Eye className="h-3 w-3" aria-hidden="true" />
+                        <span>Preview</span>
+                      </a>
+                    )}
                     <Button
                       variant={project.is_published ? "success" : "warning"}
                       size="xs"
                       onClick={() => onTogglePublish(project)}
                       disabled={togglingId === project.id}
-                      className="w-full sm:w-auto justify-center"
+                      className="flex-1 sm:flex-initial justify-center"
                     >
                       {togglingId === project.id ? (
                         <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
@@ -738,7 +880,7 @@ export function AdminExecutiveOverview({
                       className={buttonVariants({
                         variant: "secondary",
                         size: "xs",
-                        className: "w-full sm:w-auto justify-center",
+                        className: "flex-1 sm:flex-initial justify-center",
                       })}
                     >
                       <Pencil className="h-3 w-3" aria-hidden="true" />

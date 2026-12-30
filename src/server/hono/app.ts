@@ -17,7 +17,12 @@ import {
   updateProject,
   deleteProject,
   togglePublishProject,
+  reorderProjectPriorities,
 } from "@/lib/projects-service";
+import {
+  getAnalyticsSummaryForAdmin,
+  recordAnalyticsEvent,
+} from "@/lib/analytics-service";
 import { resolveVideoMetadata, isSafePublicUrl } from "@/lib/video-metadata";
 import {
   deleteCvDocument,
@@ -35,10 +40,12 @@ import { PortfolioProject } from "@/lib/portfolio-data";
 import {
   deleteInquiry,
   getAllInquiriesForAdmin,
-  updateInquiryStatus,
+  updateInquiry,
 } from "@/lib/inquiries-service";
 import { InquiryStatus } from "@/types/database";
 import {
+  checkAnalyticsRateLimit,
+  checkPasswordResetRateLimit,
   clearFailedLoginAttempts,
   isLoginRateLimited,
   recordFailedLoginAttempt,
@@ -140,6 +147,15 @@ app.get("/cv/pdf", async (c) => {
     const arrayBuffer = await blob.arrayBuffer();
     const dispositionType = isDownload ? "attachment" : "inline";
 
+    if (isDownload && !isPreview) {
+      void recordAnalyticsEvent({
+        eventType: "cv_download",
+        targetKey: `doc:${docCategory}`,
+        targetLabel: targetDoc.title || DOCUMENT_CATEGORIES[docCategory].label,
+        targetType: docCategory,
+      });
+    }
+
     return new Response(arrayBuffer, {
       status: 200,
       headers: {
@@ -165,6 +181,48 @@ const adminLoginSchema = z.object({
   password: z.string({ error: "Email and password are required." }).min(1, "Email and password are required.").max(500),
 });
 
+const strongPasswordSchema = z
+  .string({ error: "Password is required." })
+  .min(10, "Password must be at least 10 characters long.")
+  .max(128, "Password must be 128 characters or fewer.")
+  .refine(
+    (val) => /[A-Za-z]/.test(val) && /\d/.test(val),
+    "Password must include both letters and numbers."
+  );
+
+const forgotPasswordSchema = z.object({
+  email: z.string({ error: "Please enter a valid email address." }).trim().email("Please enter a valid email address.").max(200),
+});
+
+const resetPasswordSchema = z.object({
+  code: z.string().trim().min(1).max(500).optional(),
+  accessToken: z.string().trim().min(1).max(4096).optional(),
+  refreshToken: z.string().trim().min(1).max(4096).optional(),
+  newPassword: strongPasswordSchema,
+});
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string({ error: "Current password is required." }).min(1, "Current password is required.").max(500),
+  newPassword: strongPasswordSchema,
+});
+
+const reorderProjectsSchema = z.object({
+  type: z.enum(["video", "web"], {
+    error: "Reorder discipline must be 'video' or 'web'.",
+  }),
+  orderedIds: z
+    .array(z.string().uuid("Invalid project ID in reorder list."))
+    .min(1, "At least one project ID is required.")
+    .max(100, "Too many project IDs in reorder payload."),
+});
+
+const analyticsTrackSchema = z.object({
+  eventType: z.enum(["project_view", "video_play", "cv_download"]),
+  targetKey: z.string().trim().min(1).max(160),
+  targetLabel: z.string().trim().max(200).optional(),
+  targetType: z.string().trim().max(40).optional(),
+});
+
 const resolveVideoSchema = z.object({
   url: z.string({ error: "Valid video URL is required" }).trim().min(1, "Valid video URL is required").max(2000),
   title: z.string().max(200).optional(),
@@ -177,11 +235,19 @@ const cvPatchSchema = z.object({
   version_label: z.string().max(60).nullable().optional(),
 });
 
-const inquiryStatusPatchSchema = z.object({
-  status: z.enum(["unread", "read", "replied", "archived"], {
-    error: "Invalid inquiry status value.",
-  }),
-});
+const inquiryPatchSchema = z
+  .object({
+    status: z
+      .enum(["unread", "read", "replied", "archived"], {
+        error: "Invalid inquiry status value.",
+      })
+      .optional(),
+    admin_notes: z.string().max(2000, "Admin notes must be 2000 characters or fewer.").nullable().optional(),
+  })
+  .refine(
+    (data) => data.status !== undefined || data.admin_notes !== undefined,
+    "Provide a status or admin_notes value to update."
+  );
 const ADMIN_UI_HINT_COOKIE = "admin_ui_hint";
 
 function getClientIp(headers: Headers): string {
@@ -260,6 +326,28 @@ async function readBoundedJson<T = Record<string, unknown>>(
   }
 }
 
+// 3b. POST /api/analytics/track — Privacy-friendly, rate-limited anonymous counter beacon
+app.post("/analytics/track", async (c) => {
+  c.header("Cache-Control", "no-store");
+  const clientIp = getClientIp(c.req.raw.headers);
+  if (await checkAnalyticsRateLimit(clientIp)) {
+    return c.json({ ok: false, error: "Rate limit exceeded." }, 429);
+  }
+
+  try {
+    const rawBody = await readBoundedJson<unknown>(c.req.raw, 4 * 1024);
+    const parsed = analyticsTrackSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return c.json({ ok: false, error: "Invalid analytics event payload." }, 400);
+    }
+
+    const result = await recordAnalyticsEvent(parsed.data);
+    return c.json({ ok: result.recorded }, 202);
+  } catch {
+    return c.json({ ok: false }, 400);
+  }
+});
+
 // ============================================================================
 // ADMIN ROUTES & CENTRALIZED AUTHENTICATION + CSRF MIDDLEWARE
 // ============================================================================
@@ -295,7 +383,9 @@ app.use("/admin/*", async (c, next) => {
   if (
     c.req.path === "/api/admin/auth/session" ||
     c.req.path === "/api/admin/auth/logout" ||
-    c.req.path === "/api/admin/auth/login"
+    c.req.path === "/api/admin/auth/login" ||
+    c.req.path === "/api/admin/auth/forgot-password" ||
+    c.req.path === "/api/admin/auth/reset-password"
   ) {
     return next();
   }
@@ -418,6 +508,256 @@ app.post("/admin/auth/logout", async (c) => {
   }
   deleteCookie(c, ADMIN_UI_HINT_COOKIE, { path: "/" });
   return c.json({ success: true });
+});
+
+// Admin Forgot Password — Dispatches Supabase recovery email to /admin/reset-password (rate-limited, never reveals email existence)
+app.post("/admin/auth/forgot-password", async (c) => {
+  const clientIp = getClientIp(c.req.raw.headers);
+  if (await checkPasswordResetRateLimit(clientIp)) {
+    return c.json(
+      { error: "Too many password reset requests. Please wait 15 minutes before trying again." },
+      429
+    );
+  }
+
+  try {
+    const supabase = await createClient();
+    if (!supabase) {
+      return c.json({ error: "Authentication service is temporarily unavailable." }, 500);
+    }
+
+    const rawBody = await readBoundedJson<unknown>(c.req.raw);
+    const parsed = forgotPasswordSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return c.json(
+        { error: parsed.error.issues[0]?.message || "Please enter a valid email address." },
+        400
+      );
+    }
+
+    const originHeader = c.req.header("origin");
+    const fallbackOrigin =
+      process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://kamrulislam.me";
+    const safeOrigin =
+      originHeader && isTrustedAdminOrigin(originHeader, c.req.header("host"))
+        ? new URL(originHeader).origin
+        : new URL(fallbackOrigin).origin;
+    const redirectTo = `${safeOrigin}/admin/reset-password`;
+
+    await supabase.auth.resetPasswordForEmail(parsed.data.email, { redirectTo });
+
+    return c.json({
+      ok: true,
+      message:
+        "If an administrator account matches that email, a password reset link has been sent to your inbox.",
+    });
+  } catch (err: unknown) {
+    const isClientJsonError =
+      err instanceof Error &&
+      (err.message === "Request JSON payload exceeds the 64 KB limit." ||
+        err.message === "Malformed JSON request body.");
+    if (isClientJsonError) {
+      return c.json({ error: err.message }, 400);
+    }
+    return c.json({ error: "Unable to process password reset request." }, 500);
+  }
+});
+
+// Admin Recovery Callback Password Update — Exchanges Supabase recovery token/code, verifies admin_users allowlist, updates password
+app.post("/admin/auth/reset-password", async (c) => {
+  const clientIp = getClientIp(c.req.raw.headers);
+  if (await checkPasswordResetRateLimit(clientIp)) {
+    return c.json(
+      { error: "Too many password reset attempts. Please wait 15 minutes before trying again." },
+      429
+    );
+  }
+
+  try {
+    const supabase = await createClient();
+    if (!supabase) {
+      return c.json({ error: "Authentication service is temporarily unavailable." }, 500);
+    }
+
+    const rawBody = await readBoundedJson<unknown>(c.req.raw);
+    const parsed = resetPasswordSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return c.json(
+        { error: parsed.error.issues[0]?.message || "Invalid password reset payload." },
+        400
+      );
+    }
+
+    const { code, accessToken, refreshToken, newPassword } = parsed.data;
+
+    if (code) {
+      const { error: exchangeErr } = await supabase.auth.exchangeCodeForSession(code);
+      if (exchangeErr) {
+        return c.json(
+          { error: "This recovery link is invalid or has expired. Please request a fresh link." },
+          400
+        );
+      }
+    } else if (accessToken && refreshToken) {
+      const { error: sessionErr } = await supabase.auth.setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken,
+      });
+      if (sessionErr) {
+        return c.json(
+          { error: "This recovery session has expired. Please request a new reset link." },
+          400
+        );
+      }
+    }
+
+    const {
+      data: { user },
+      error: userErr,
+    } = await supabase.auth.getUser();
+
+    if (userErr || !user) {
+      return c.json(
+        { error: "No active recovery session found. Please open the link from your email again." },
+        401
+      );
+    }
+
+    const { data: adminRecord, error: adminErr } = await supabase
+      .from("admin_users")
+      .select("id")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (adminErr || !adminRecord) {
+      await supabase.auth.signOut();
+      return c.json(
+        { error: "Access Denied: This account does not have administrator privileges." },
+        403
+      );
+    }
+
+    const { error: updateErr } = await supabase.auth.updateUser({
+      password: newPassword,
+    });
+
+    if (updateErr) {
+      return c.json({ error: updateErr.message || "Unable to update password." }, 400);
+    }
+
+    await clearFailedLoginAttempts(clientIp);
+    setCookie(c, ADMIN_UI_HINT_COOKIE, "1", {
+      path: "/",
+      maxAge: 60 * 60 * 24 * 30,
+      sameSite: "Lax",
+      secure: process.env.NODE_ENV === "production",
+      httpOnly: false,
+    });
+
+    return c.json({ ok: true });
+  } catch (err: unknown) {
+    const isClientJsonError =
+      err instanceof Error &&
+      (err.message === "Request JSON payload exceeds the 64 KB limit." ||
+        err.message === "Malformed JSON request body.");
+    if (isClientJsonError) {
+      return c.json({ error: err.message }, 400);
+    }
+    return c.json({ error: "Failed to reset password." }, 500);
+  }
+});
+
+// Admin In-App Change Password (requires active verified admin session + current password verification)
+app.post("/admin/auth/change-password", async (c) => {
+  try {
+    const adminUser = c.get("adminUser");
+    if (!adminUser.email) {
+      return c.json({ error: "Administrator email not available on active session." }, 400);
+    }
+
+    const supabase = await createClient();
+    if (!supabase) {
+      return c.json({ error: "Authentication service is temporarily unavailable." }, 500);
+    }
+
+    const rawBody = await readBoundedJson<unknown>(c.req.raw);
+    const parsed = changePasswordSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return c.json(
+        { error: parsed.error.issues[0]?.message || "Invalid password change payload." },
+        400
+      );
+    }
+
+    const { currentPassword, newPassword } = parsed.data;
+    if (currentPassword === newPassword) {
+      return c.json(
+        { error: "New password must be different from your current password." },
+        400
+      );
+    }
+
+    // Re-verify current password before allowing credential rotation
+    const { error: verifyErr } = await supabase.auth.signInWithPassword({
+      email: adminUser.email,
+      password: currentPassword,
+    });
+    if (verifyErr) {
+      return c.json({ error: "Current password is incorrect." }, 401);
+    }
+
+    const { error: updateErr } = await supabase.auth.updateUser({
+      password: newPassword,
+    });
+    if (updateErr) {
+      return c.json({ error: updateErr.message || "Unable to update password." }, 400);
+    }
+
+    return c.json({ ok: true });
+  } catch (err: unknown) {
+    const isClientJsonError =
+      err instanceof Error &&
+      (err.message === "Request JSON payload exceeds the 64 KB limit." ||
+        err.message === "Malformed JSON request body.");
+    if (isClientJsonError) {
+      return c.json({ error: err.message }, 400);
+    }
+    return c.json({ error: "Unable to change password." }, 500);
+  }
+});
+
+// 4a. GET /api/admin/analytics — Lightweight privacy-friendly engagement summary
+app.get("/admin/analytics", async (c) => {
+  try {
+    const summary = await getAnalyticsSummaryForAdmin();
+    return c.json(summary);
+  } catch {
+    return c.json({ error: "Failed to load analytics summary." }, 500);
+  }
+});
+
+// 4b. POST /api/admin/projects/reorder — Batch drag-and-drop priority reorder
+app.post("/admin/projects/reorder", async (c) => {
+  try {
+    const rawBody = await readBoundedJson<unknown>(c.req.raw);
+    const parsed = reorderProjectsSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return c.json(
+        { error: parsed.error.issues[0]?.message || "Invalid reorder payload." },
+        400
+      );
+    }
+
+    const result = await reorderProjectPriorities(
+      parsed.data.type,
+      parsed.data.orderedIds
+    );
+    invalidatePublishedProjectsCache();
+    return c.json({ ok: true, ...result });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Failed to save priority order";
+    return c.json({ error: message }, 400);
+  }
 });
 
 // 4. GET & POST /api/admin/projects
@@ -694,14 +1034,17 @@ app.patch("/admin/inquiries/:id", async (c) => {
   const id = c.req.param("id");
   try {
     const rawBody = await readBoundedJson<unknown>(c.req.raw);
-    const parsed = inquiryStatusPatchSchema.safeParse(rawBody);
+    const parsed = inquiryPatchSchema.safeParse(rawBody);
     if (!parsed.success) {
       return c.json(
-        { error: parsed.error.issues[0]?.message || "Invalid inquiry status value." },
+        { error: parsed.error.issues[0]?.message || "Invalid inquiry update payload." },
         400
       );
     }
-    const inquiry = await updateInquiryStatus(id, parsed.data.status as InquiryStatus);
+    const inquiry = await updateInquiry(id, {
+      status: parsed.data.status as InquiryStatus | undefined,
+      admin_notes: parsed.data.admin_notes,
+    });
     return c.json({ inquiry });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Failed to update inquiry";

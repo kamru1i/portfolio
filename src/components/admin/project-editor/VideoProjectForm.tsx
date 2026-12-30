@@ -162,6 +162,8 @@ export function VideoProjectForm({ mode, initialProject }: VideoProjectFormProps
         discipline="video"
         isEdit={shared.isEdit}
         projectId={initialProject?.id}
+        projectSlug={initialProject?.slug}
+        isPublished={initialProject?.is_published}
       />
 
       {shared.errorMessage && (

@@ -14,11 +14,16 @@ import {
   Trash2,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
+  ArrowDown,
+  Eye,
+  GripVertical,
   Loader2,
 } from "lucide-react";
 import { ProjectRecord } from "@/types/project";
 import type { ContactInquiryRecord } from "@/lib/inquiries-service";
 import type { CvDocumentRecord } from "@/lib/document-categories";
+import type { AnalyticsSummary } from "@/lib/analytics-service";
 import { swrJsonFetcher } from "@/lib/swr-fetcher";
 import { getDisplayDomain } from "@/lib/url-utils";
 import { Badge } from "@/components/ui/badge";
@@ -140,6 +145,11 @@ export default function AdminDashboardPage() {
     documents?: CvDocumentRecord[];
     activeDocument?: CvDocumentRecord | null;
   }>("/api/admin/cv", swrJsonFetcher, { revalidateOnFocus: true });
+  const { data: analyticsData } = useSWR<AnalyticsSummary>(
+    "/api/admin/analytics",
+    swrJsonFetcher,
+    { revalidateOnFocus: true }
+  );
 
   const projects = useMemo(
     () => projectsData?.projects ?? [],
@@ -173,6 +183,9 @@ export default function AdminDashboardPage() {
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDeleteProject, setConfirmDeleteProject] = useState<ProjectRecord | null>(null);
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [reordering, setReordering] = useState<boolean>(false);
 
   // Listen for sidebar view/sub-tab changes
   useEffect(() => {
@@ -331,13 +344,99 @@ export default function AdminDashboardPage() {
     });
   }, [projects, activeTab, searchQuery]);
 
-  // Paginated slice
+  const isReorderableView =
+    (activeTab === "video" || activeTab === "web") &&
+    !searchQuery.trim() &&
+    filteredProjects.length > 1;
+
+  // Paginated slice (show full discipline list without page cuts during drag-and-drop reorder)
   const totalFiltered = filteredProjects.length;
-  const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
+  const totalPages = isReorderableView ? 1 : Math.max(1, Math.ceil(totalFiltered / pageSize));
   const paginatedProjects = useMemo(() => {
+    if (isReorderableView) {
+      return filteredProjects;
+    }
     const from = (currentPage - 1) * pageSize;
     return filteredProjects.slice(from, from + pageSize);
-  }, [filteredProjects, currentPage, pageSize]);
+  }, [filteredProjects, currentPage, pageSize, isReorderableView]);
+
+  const persistDisciplineOrder = async (
+    discipline: "video" | "web",
+    nextOrderedList: ProjectRecord[]
+  ) => {
+    const orderedIds = nextOrderedList.map((p) => p.id);
+    const rankById = new Map<string, number>();
+    orderedIds.forEach((id, idx) => rankById.set(id, idx + 1));
+
+    const previousSnapshot = projects;
+    const optimisticProjects = projects
+      .map((p) => {
+        const nextRank = rankById.get(p.id);
+        if (nextRank !== undefined) {
+          return { ...p, manual_priority: nextRank, sort_order: nextRank };
+        }
+        return p;
+      })
+      .sort((a, b) => {
+        const priA = a.manual_priority ?? Number.MAX_SAFE_INTEGER;
+        const priB = b.manual_priority ?? Number.MAX_SAFE_INTEGER;
+        if (priA !== priB) return priA - priB;
+        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      });
+
+    setReordering(true);
+    try {
+      await mutateProjects(
+        (curr) => ({ ...curr, projects: optimisticProjects }),
+        { revalidate: false }
+      );
+
+      const res = await fetch("/api/admin/projects/reorder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: discipline, orderedIds }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to save priority order");
+      }
+
+      await mutateProjects();
+      toast.success(
+        `Saved ${discipline === "video" ? "Video" : "Web"} priority order (#1–#${orderedIds.length}).`
+      );
+    } catch (err: unknown) {
+      await mutateProjects(
+        (curr) => ({ ...curr, projects: previousSnapshot }),
+        { revalidate: false }
+      );
+      toast.error(err instanceof Error ? err.message : "Failed to save order");
+    } finally {
+      setReordering(false);
+    }
+  };
+
+  const handleReorderMove = async (fromId: string, toId: string) => {
+    if (!isReorderableView || reordering || fromId === toId) return;
+    const discipline = activeTab === "video" ? "video" : "web";
+    const fromIndex = filteredProjects.findIndex((p) => p.id === fromId);
+    const toIndex = filteredProjects.findIndex((p) => p.id === toId);
+    if (fromIndex === -1 || toIndex === -1 || fromIndex === toIndex) return;
+
+    const nextList = [...filteredProjects];
+    const [moved] = nextList.splice(fromIndex, 1);
+    nextList.splice(toIndex, 0, moved);
+    await persistDisciplineOrder(discipline, nextList);
+  };
+
+  const handleNudgeOrder = async (projectId: string, direction: -1 | 1) => {
+    if (!isReorderableView || reordering) return;
+    const idx = filteredProjects.findIndex((p) => p.id === projectId);
+    const targetIdx = idx + direction;
+    if (idx === -1 || targetIdx < 0 || targetIdx >= filteredProjects.length) return;
+    await handleReorderMove(projectId, filteredProjects[targetIdx].id);
+  };
 
   // Restore scroll position & project row when returning from Edit / Create
   useEffect(() => {
@@ -532,6 +631,7 @@ export default function AdminDashboardPage() {
           inquiries={inquiries}
           cvDocuments={cvDocuments}
           activeCvDocument={activeCvDocument}
+          analyticsSummary={analyticsData ?? null}
           loading={loading}
           togglingId={togglingId}
           onSelectProjectsTab={handleSelectProjectsTab}
@@ -621,6 +721,28 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
+      {/* Drag-and-Drop Priority Reorder Info Bar (Video & Web tabs) */}
+      {isReorderableView && (
+        <div className="px-4 py-3 rounded-xl bg-white/3 border border-white/10 flex flex-wrap items-center justify-between gap-2 font-mono-custom text-xs text-[#aaa]">
+          <div className="flex items-center gap-2">
+            <GripVertical className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
+            <span>
+              Drag rows (or use ↑/↓ controls) to set homepage priority order —{" "}
+              <strong className="text-white">
+                {activeTab === "video" ? "Top 5 Video" : "Top 8 Web"}
+              </strong>{" "}
+              appear on the homepage.
+            </span>
+          </div>
+          {reordering && (
+            <span className="inline-flex items-center gap-1.5 text-emerald-400">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              <span>Saving order...</span>
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Projects List */}
       {loading ? (
         <Card className="p-16 text-center">
@@ -640,23 +762,92 @@ export default function AdminDashboardPage() {
         </Card>
       ) : (
         <Card className="overflow-hidden divide-y divide-white/5">
-          {paginatedProjects.map((project) => {
+          {paginatedProjects.map((project, rowIdx) => {
             const isVideo = project.type === "video";
             const is916 = project.aspect_ratio === "9:16";
             const isHighlighted = highlightedProjectId === project.id;
+            const isDraggingThis = draggedId === project.id;
+            const isDropTarget = dragOverId === project.id && draggedId !== project.id;
+            const isHomepageFeaturedSlot =
+              isReorderableView &&
+              ((activeTab === "video" && rowIdx < 5) ||
+                (activeTab === "web" && rowIdx < 8));
 
             return (
               <div
                 key={project.id}
                 id={`admin-project-row-${project.id}`}
-                className={`p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors duration-500 ${
-                  isHighlighted
+                draggable={isReorderableView && !reordering}
+                onDragStart={(e) => {
+                  if (!isReorderableView || reordering) return;
+                  setDraggedId(project.id);
+                  e.dataTransfer.effectAllowed = "move";
+                  e.dataTransfer.setData("text/plain", project.id);
+                }}
+                onDragOver={(e) => {
+                  if (!isReorderableView || !draggedId || draggedId === project.id) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "move";
+                  if (dragOverId !== project.id) setDragOverId(project.id);
+                }}
+                onDragLeave={() => {
+                  if (dragOverId === project.id) setDragOverId(null);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const sourceId = draggedId || e.dataTransfer.getData("text/plain");
+                  setDraggedId(null);
+                  setDragOverId(null);
+                  if (sourceId && sourceId !== project.id) {
+                    void handleReorderMove(sourceId, project.id);
+                  }
+                }}
+                onDragEnd={() => {
+                  setDraggedId(null);
+                  setDragOverId(null);
+                }}
+                className={`p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-200 ${
+                  isDropTarget
+                    ? "bg-emerald-500/12 ring-2 ring-inset ring-emerald-400/70"
+                    : isDraggingThis
+                    ? "opacity-45 bg-white/4"
+                    : isHighlighted
                     ? "bg-emerald-500/8 ring-1 ring-inset ring-emerald-500/35"
                     : "hover:bg-white/2"
                 }`}
               >
                 {/* Project Media Thumbnail + Details */}
-                <div className="flex items-start sm:items-center gap-4 min-w-0">
+                <div className="flex items-start sm:items-center gap-3 sm:gap-4 min-w-0">
+                  {/* Drag Handle & Up/Down Reorder Controls */}
+                  {isReorderableView && (
+                    <div className="flex flex-col items-center gap-1 shrink-0 pt-1 sm:pt-0">
+                      <button
+                        type="button"
+                        onClick={() => void handleNudgeOrder(project.id, -1)}
+                        disabled={reordering || rowIdx === 0}
+                        aria-label={`Move ${project.title} up`}
+                        className="w-6 h-5 rounded bg-white/5 hover:bg-white/15 disabled:opacity-25 flex items-center justify-center text-white/70 hover:text-white cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        <ArrowUp className="h-3 w-3" />
+                      </button>
+                      <span
+                        title="Drag to reorder"
+                        className="cursor-grab active:cursor-grabbing text-[#777] hover:text-emerald-400 p-0.5"
+                      >
+                        <GripVertical className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleNudgeOrder(project.id, 1)}
+                        disabled={reordering || rowIdx === paginatedProjects.length - 1}
+                        aria-label={`Move ${project.title} down`}
+                        className="w-6 h-5 rounded bg-white/5 hover:bg-white/15 disabled:opacity-25 flex items-center justify-center text-white/70 hover:text-white cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        <ArrowDown className="h-3 w-3" />
+                      </button>
+                    </div>
+                  )}
+
                   {/* Thumbnail Container */}
                   <div className={`relative shrink-0 ${is916 ? "w-12 h-20" : "w-20 h-14"} rounded-lg bg-black/60 border border-white/10 overflow-hidden flex items-center justify-center`}>
                     {project.preview_image_url ? (
@@ -703,6 +894,12 @@ export default function AdminDashboardPage() {
                         </Badge>
                       )}
 
+                      {isHomepageFeaturedSlot && (
+                        <Badge variant="success" className="text-[10px]">
+                          Homepage Slot #{rowIdx + 1}
+                        </Badge>
+                      )}
+
                       <Badge variant={isVideo ? "info" : "purple"}>
                         {isVideo ? (
                           <Film className="h-3 w-3" aria-hidden="true" />
@@ -736,14 +933,33 @@ export default function AdminDashboardPage() {
                 </div>
 
                 {/* Right Actions: Status & Controls */}
-                <div className="grid grid-cols-3 sm:flex items-center gap-2 sm:gap-2.5 w-full sm:w-auto pt-3 sm:pt-0 border-t border-white/5 sm:border-0 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto pt-3 sm:pt-0 border-t border-white/5 sm:border-0 shrink-0">
+                  {/* Unpublished Draft Live Preview Button */}
+                  {!project.is_published && (
+                    <a
+                      href={`/projects/${project.type}/${project.slug || project.id}?preview=draft`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Open live draft preview as admin"
+                      className={buttonVariants({
+                        variant: "secondary",
+                        size: "sm",
+                        className:
+                          "flex-1 sm:flex-initial justify-center px-2.5 sm:px-3 border-amber-500/30 text-amber-300 hover:text-amber-200 hover:bg-amber-500/15",
+                      })}
+                    >
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Preview Draft</span>
+                    </a>
+                  )}
+
                   {/* Publish Toggle Button */}
                   <Button
                     variant={project.is_published ? "success" : "warning"}
                     size="sm"
                     onClick={() => handleTogglePublish(project)}
                     disabled={togglingId === project.id}
-                    className="w-full sm:w-auto justify-center px-2.5 sm:px-3 uppercase tracking-wider"
+                    className="flex-1 sm:flex-initial justify-center px-2.5 sm:px-3 uppercase tracking-wider"
                   >
                     <span
                       className={`w-1.5 h-1.5 rounded-full shrink-0 ${
@@ -760,7 +976,7 @@ export default function AdminDashboardPage() {
                     className={buttonVariants({
                       variant: "secondary",
                       size: "sm",
-                      className: "w-full sm:w-auto justify-center px-2.5 sm:px-3",
+                      className: "flex-1 sm:flex-initial justify-center px-2.5 sm:px-3",
                     })}
                   >
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
@@ -772,7 +988,7 @@ export default function AdminDashboardPage() {
                     variant="destructive"
                     size="sm"
                     onClick={() => setConfirmDeleteProject(project)}
-                    className="w-full sm:w-auto justify-center px-2.5 sm:px-3"
+                    className="flex-1 sm:flex-initial justify-center px-2.5 sm:px-3"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Delete</span>

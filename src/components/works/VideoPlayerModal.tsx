@@ -14,6 +14,7 @@ import {
 import type { PortfolioProject } from "@/lib/portfolio-data";
 import { isNextImageOptimizedUrl, toSafeExternalUrl } from "@/lib/url-utils";
 import { detectVideoProvider, resolvePlayableEmbedUrl } from "@/lib/video-metadata";
+import { sendPortfolioAnalyticsBeacon } from "@/components/common/AnalyticsViewTracker";
 import {
   MODAL_BACKDROP_CLASSES,
   getTruncatedModalTitle,
@@ -71,6 +72,16 @@ function VideoPlayerModalContent({
     width: typeof window !== "undefined" ? window.innerWidth : 1920,
     height: typeof window !== "undefined" ? window.innerHeight : 1080,
   });
+
+  // Record privacy-friendly video play metric once per session when modal opens
+  useEffect(() => {
+    sendPortfolioAnalyticsBeacon({
+      eventType: "video_play",
+      targetKey: project.slug || project.id,
+      targetLabel: project.title,
+      targetType: "video",
+    });
+  }, [project.id, project.slug, project.title]);
 
   // Track viewport dimensions responsively while modal is open
   useEffect(() => {

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Film, Globe } from "lucide-react";
+import { Eye, ExternalLink, Film, Globe } from "lucide-react";
 import { ProjectType } from "@/types/project";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -14,19 +14,27 @@ interface ProjectFormHeaderProps {
   discipline: ProjectType;
   isEdit: boolean;
   projectId?: string;
+  projectSlug?: string;
+  isPublished?: boolean;
 }
 
 export function ProjectFormHeader({
   discipline,
   isEdit,
   projectId,
+  projectSlug,
+  isPublished,
 }: ProjectFormHeaderProps) {
   const router = useRouter();
   const isVideo = discipline === "video";
   const cancelHref = `/admin?tab=${discipline}`;
+  const previewKey = projectSlug || projectId;
+  const previewHref = previewKey
+    ? `/projects/${discipline}/${previewKey}${isPublished ? "" : "?preview=draft"}`
+    : null;
 
   return (
-    <div className="flex items-start sm:items-center justify-between gap-3 sm:gap-4">
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
       <div className="flex items-start sm:items-center gap-3.5 min-w-0">
         <div
           className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border mt-0.5 sm:mt-0 ${
@@ -66,23 +74,50 @@ export function ProjectFormHeader({
         </div>
       </div>
 
-      <Link
-        href={cancelHref}
-        onClick={(e) => {
-          if (isEdit) {
-            e.preventDefault();
-            markAdminReturnScrollRestore(projectId);
-            router.push(getSavedAdminReturnUrl(discipline));
-          }
-        }}
-        className={buttonVariants({
-          variant: "secondary",
-          size: "sm",
-          className: "shrink-0",
-        })}
-      >
-        Cancel
-      </Link>
+      <div className="flex items-center gap-2 shrink-0">
+        {isEdit && previewHref && (
+          <a
+            href={previewHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={buttonVariants({
+              variant: isPublished ? "secondary" : "warning",
+              size: "sm",
+              className: "shrink-0",
+            })}
+          >
+            {isPublished ? (
+              <>
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>View Live</span>
+              </>
+            ) : (
+              <>
+                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Preview Draft</span>
+              </>
+            )}
+          </a>
+        )}
+
+        <Link
+          href={cancelHref}
+          onClick={(e) => {
+            if (isEdit) {
+              e.preventDefault();
+              markAdminReturnScrollRestore(projectId);
+              router.push(getSavedAdminReturnUrl(discipline));
+            }
+          }}
+          className={buttonVariants({
+            variant: "secondary",
+            size: "sm",
+            className: "shrink-0",
+          })}
+        >
+          Cancel
+        </Link>
+      </div>
     </div>
   );
 }

@@ -65,8 +65,12 @@ export async function proxy(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname;
 
-  // Protect /admin routes (excluding /admin/login) with both authentication and admin_users allowlist check
-  if (pathname.startsWith("/admin") && pathname !== "/admin/login") {
+  // Protect /admin routes (excluding /admin/login and /admin/reset-password) with authentication + admin_users check
+  if (
+    pathname.startsWith("/admin") &&
+    pathname !== "/admin/login" &&
+    pathname !== "/admin/reset-password"
+  ) {
     if (!user) {
       const loginUrl = request.nextUrl.clone();
       loginUrl.pathname = "/admin/login";

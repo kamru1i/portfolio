@@ -56,6 +56,8 @@ export function WebProjectForm({ mode, initialProject }: WebProjectFormProps) {
         discipline="web"
         isEdit={shared.isEdit}
         projectId={initialProject?.id}
+        projectSlug={initialProject?.slug}
+        isPublished={initialProject?.is_published}
       />
 
       {shared.errorMessage && (

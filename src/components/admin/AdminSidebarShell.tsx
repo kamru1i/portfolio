@@ -18,6 +18,7 @@ import {
   FileCheck2,
   Briefcase,
   FileSignature,
+  ShieldCheck,
   Menu,
   X,
   type LucideIcon,
@@ -101,7 +102,8 @@ type NavItemId =
   | "cv"
   | "resume"
   | "portfolio"
-  | "cover-letter";
+  | "cover-letter"
+  | "security";
 
 interface NavItem {
   id: NavItemId;
@@ -184,6 +186,17 @@ const NAV_GROUPS: NavGroup[] = [
       },
     ],
   },
+  {
+    groupLabel: "ACCOUNT",
+    items: [
+      {
+        id: "security",
+        label: "Security & Password",
+        href: "/admin/security",
+        icon: ShieldCheck,
+      },
+    ],
+  },
 ];
 
 const PROJECT_SUB_ITEMS: {
@@ -247,6 +260,7 @@ function resolveRouteNavId(
   if (pathname === "/admin/projects/new") return "new-project";
   if (pathname.startsWith("/admin/projects/")) return "all-projects";
   if (pathname.startsWith("/admin/inquiries")) return "inquiries";
+  if (pathname.startsWith("/admin/security")) return "security";
   if (pathname.startsWith("/admin/cv")) return activeDocCategory;
   if (pathname === "/admin" && isAllProjectsMode) {
     return "all-projects";
@@ -268,6 +282,9 @@ function resolveBreadcrumbTitle(
   if (pathname.startsWith("/admin/projects/")) return "Edit Project";
   if (pathname.startsWith("/admin/inquiries") || activeId === "inquiries") {
     return "Client Inquiries";
+  }
+  if (pathname.startsWith("/admin/security") || activeId === "security") {
+    return "Security & Password";
   }
   if (activeId === "resume") return "Resume";
   if (activeId === "portfolio") return "Portfolio";

@@ -11,6 +11,7 @@ export type VideoProvider = "youtube" | "vimeo" | "tiktok" | "facebook" | "insta
 export type AspectRatio = "16:9" | "9:16" | "1:1" | "4:3" | "5:4";
 export type WebPreviewMode = "iframe" | "fallback";
 export type InquiryStatus = "unread" | "read" | "replied" | "archived";
+export type AnalyticsEventType = "project_view" | "video_play" | "cv_download";
 
 export interface Database {
   public: {
@@ -132,6 +133,7 @@ export interface Database {
           details: string;
           status: InquiryStatus;
           email_delivered: boolean;
+          admin_notes?: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -146,6 +148,7 @@ export interface Database {
           details: string;
           status?: InquiryStatus;
           email_delivered?: boolean;
+          admin_notes?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -160,6 +163,7 @@ export interface Database {
           details?: string;
           status?: InquiryStatus;
           email_delivered?: boolean;
+          admin_notes?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -234,6 +238,39 @@ export interface Database {
         };
         Relationships: [];
       };
+      portfolio_analytics: {
+        Row: {
+          id: string;
+          event_type: AnalyticsEventType;
+          target_key: string;
+          target_label: string | null;
+          target_type: string | null;
+          total_count: number;
+          last_event_at: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          event_type: AnalyticsEventType;
+          target_key: string;
+          target_label?: string | null;
+          target_type?: string | null;
+          total_count?: number;
+          last_event_at?: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          event_type?: AnalyticsEventType;
+          target_key?: string;
+          target_label?: string | null;
+          target_type?: string | null;
+          total_count?: number;
+          last_event_at?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -242,6 +279,15 @@ export interface Database {
       is_admin: {
         Args: Record<PropertyKey, never>;
         Returns: boolean;
+      };
+      increment_portfolio_metric: {
+        Args: {
+          p_event_type: string;
+          p_target_key: string;
+          p_target_label?: string | null;
+          p_target_type?: string | null;
+        };
+        Returns: undefined;
       };
     };
     Enums: {
