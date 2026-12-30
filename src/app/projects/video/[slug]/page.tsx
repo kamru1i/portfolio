@@ -19,6 +19,7 @@ import { Navigation } from "@/components/layout/Navigation";
 import { CurtainFooter } from "@/components/layout/CurtainFooter";
 import { HairlineRule } from "@/components/common/HairlineRule";
 import { ProjectGalleryGrid } from "@/components/works/ProjectGalleryGrid";
+import { CopyShareLinkButton } from "@/components/works/CopyShareLinkButton";
 
 export const revalidate = 60;
 
@@ -49,7 +50,6 @@ export async function generateMetadata({
 
   const canonicalSlug = project.slug || project.id;
   const canonicalUrl = `https://kamrulislam.me/projects/video/${canonicalSlug}`;
-  const ogImageUrl = toSafeOgImageUrl(project.previewImageUrl || project.thumbnail);
 
   return {
     title: `${project.title} — Video Editing & Post-Production Case Study`,
@@ -63,13 +63,11 @@ export async function generateMetadata({
       description: project.description,
       url: canonicalUrl,
       type: "video.other",
-      images: [{ url: ogImageUrl }],
     },
     twitter: {
       card: "summary_large_image",
       title: `Kamrul Islam — ${project.title} (Video)`,
       description: project.description,
-      images: [ogImageUrl],
     },
   };
 }
@@ -102,8 +100,15 @@ export default async function VideoProjectDetailPage({ params }: VideoProjectPag
   const currentIndex = videoProjects.findIndex(
     (p) => (p.slug || p.id) === (project.slug || project.id)
   );
+  const safeCurrentIndex = currentIndex >= 0 ? currentIndex : 0;
+  const prevProject =
+    videoProjects.length > 1
+      ? videoProjects[(safeCurrentIndex - 1 + videoProjects.length) % videoProjects.length]
+      : null;
   const nextProject =
-    videoProjects[(currentIndex + 1) % videoProjects.length] || videoProjects[0];
+    videoProjects.length > 1
+      ? videoProjects[(safeCurrentIndex + 1) % videoProjects.length]
+      : null;
 
   const safeVideoUrl =
     toSafeExternalUrl(project.videoUrl) ||
@@ -236,9 +241,25 @@ export default async function VideoProjectDetailPage({ params }: VideoProjectPag
             </h1>
 
             {/* Summary / Category Subtitle */}
-            <p className="font-mono-custom text-base sm:text-lg text-[#a1a1a1] max-w-3xl leading-relaxed">
+            <p className="font-mono-custom text-base sm:text-lg text-[#a1a1a1] max-w-3xl leading-relaxed mb-7">
               {project.category || "Commercial Video Editing & Post-Production"}
             </p>
+
+            {/* Primary Action Links: Watch Original & Share */}
+            <div className="flex flex-wrap items-center gap-3">
+              {safeVideoUrl && (
+                <a
+                  href={safeVideoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-6 py-2.5 rounded-full bg-white text-black font-sans font-medium text-xs sm:text-sm hover:bg-neutral-200 transition-colors inline-flex items-center gap-2 shadow-sm"
+                >
+                  <span>Watch Original</span>
+                  <ArrowUpRight className="h-4 w-4" />
+                </a>
+              )}
+              <CopyShareLinkButton url={canonicalUrl} />
+            </div>
           </section>
 
           {/* ============================================================ */}
@@ -522,30 +543,56 @@ export default async function VideoProjectDetailPage({ params }: VideoProjectPag
           </section>
 
           {/* ============================================================ */}
-          {/* FOOTER NAVIGATION: Next Video Project                        */}
+          {/* FOOTER NAVIGATION: Previous & Next Video Project             */}
           {/* ============================================================ */}
-          {nextProject && (
+          {(prevProject || nextProject) && (
             <section className="w-full pt-12 border-t border-white/10">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-                <div>
-                  <span className="font-mono-custom text-xs text-[#777] uppercase tracking-wider block mb-1">
-                    Next Project
-                  </span>
+              <div className="grid grid-cols-1 md:grid-cols-3 items-center gap-8">
+                {/* Previous Project */}
+                <div className="text-left">
+                  {prevProject && (
+                    <>
+                      <span className="font-mono-custom text-xs text-[#777] uppercase tracking-wider block mb-1.5">
+                        Previous Project
+                      </span>
+                      <Link
+                        href={`/projects/video/${prevProject.slug || prevProject.id}`}
+                        className="group inline-flex items-center gap-2.5 font-gambarino text-2xl sm:text-3xl text-white hover:text-emerald-400 transition-colors"
+                      >
+                        <ArrowLeft className="h-5 w-5 shrink-0 group-hover:-translate-x-1 transition-transform" />
+                        <span className="line-clamp-1">{prevProject.title}</span>
+                      </Link>
+                    </>
+                  )}
+                </div>
+
+                {/* Center Archive Link */}
+                <div className="flex md:justify-center">
                   <Link
-                    href={`/projects/video/${nextProject.slug || nextProject.id}`}
-                    className="group inline-flex items-center gap-3 font-gambarino text-2xl sm:text-3xl text-white hover:text-emerald-400 transition-colors"
+                    href="/projects?type=video"
+                    className="px-6 py-2.5 rounded-full bg-white/10 hover:bg-white text-white hover:text-black font-mono-custom text-xs uppercase tracking-wider transition-all"
                   >
-                    <span>{nextProject.title}</span>
-                    <ArrowRight className="h-6 w-6 group-hover:translate-x-1 transition-transform" />
+                    All Video Projects
                   </Link>
                 </div>
 
-                <Link
-                  href="/projects?type=video"
-                  className="px-6 py-2.5 rounded-full bg-white/10 hover:bg-white text-white hover:text-black font-mono-custom text-xs uppercase tracking-wider transition-all self-start sm:self-center"
-                >
-                  All Video Projects
-                </Link>
+                {/* Next Project */}
+                <div className="text-left md:text-right">
+                  {nextProject && (
+                    <>
+                      <span className="font-mono-custom text-xs text-[#777] uppercase tracking-wider block mb-1.5">
+                        Next Project
+                      </span>
+                      <Link
+                        href={`/projects/video/${nextProject.slug || nextProject.id}`}
+                        className="group inline-flex items-center gap-2.5 font-gambarino text-2xl sm:text-3xl text-white hover:text-emerald-400 transition-colors"
+                      >
+                        <span className="line-clamp-1">{nextProject.title}</span>
+                        <ArrowRight className="h-5 w-5 shrink-0 group-hover:translate-x-1 transition-transform" />
+                      </Link>
+                    </>
+                  )}
+                </div>
               </div>
             </section>
           )}

@@ -19,6 +19,7 @@ import { Navigation } from "@/components/layout/Navigation";
 import { CurtainFooter } from "@/components/layout/CurtainFooter";
 import { HairlineRule } from "@/components/common/HairlineRule";
 import { ProjectGalleryGrid } from "@/components/works/ProjectGalleryGrid";
+import { CopyShareLinkButton } from "@/components/works/CopyShareLinkButton";
 
 export const revalidate = 60;
 
@@ -49,7 +50,6 @@ export async function generateMetadata({
 
   const canonicalSlug = project.slug || project.id;
   const canonicalUrl = `https://kamrulislam.me/projects/web/${canonicalSlug}`;
-  const ogImageUrl = toSafeOgImageUrl(project.previewImageUrl || project.thumbnail);
 
   return {
     title: `${project.title} — Web Development Case Study`,
@@ -63,13 +63,11 @@ export async function generateMetadata({
       description: project.description,
       url: canonicalUrl,
       type: "website",
-      images: [{ url: ogImageUrl }],
     },
     twitter: {
       card: "summary_large_image",
       title: `Kamrul Islam — ${project.title} (Web)`,
       description: project.description,
-      images: [ogImageUrl],
     },
   };
 }
@@ -87,8 +85,15 @@ export default async function WebProjectDetailPage({ params }: WebProjectPagePro
   const currentIndex = webProjects.findIndex(
     (p) => (p.slug || p.id) === (project.slug || project.id)
   );
+  const safeCurrentIndex = currentIndex >= 0 ? currentIndex : 0;
+  const prevProject =
+    webProjects.length > 1
+      ? webProjects[(safeCurrentIndex - 1 + webProjects.length) % webProjects.length]
+      : null;
   const nextProject =
-    webProjects[(currentIndex + 1) % webProjects.length] || webProjects[0];
+    webProjects.length > 1
+      ? webProjects[(safeCurrentIndex + 1) % webProjects.length]
+      : null;
 
   const heroScreenshot = project.previewImageUrl || project.thumbnail;
   const subtype = getSubtypeDefinition(project);
@@ -235,6 +240,8 @@ export default async function WebProjectDetailPage({ params }: WebProjectPagePro
                   <ArrowUpRight className="h-3.5 w-3.5" />
                 </a>
               )}
+
+              <CopyShareLinkButton url={canonicalUrl} />
             </div>
           </section>
 
@@ -517,30 +524,56 @@ export default async function WebProjectDetailPage({ params }: WebProjectPagePro
           </section>
 
           {/* ============================================================ */}
-          {/* FOOTER NAVIGATION: Next Web Project                          */}
+          {/* FOOTER NAVIGATION: Previous & Next Web Project               */}
           {/* ============================================================ */}
-          {nextProject && (
+          {(prevProject || nextProject) && (
             <section className="w-full pt-12 border-t border-white/10">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-                <div>
-                  <span className="font-mono-custom text-xs text-[#777] uppercase tracking-wider block mb-1">
-                    Next Project
-                  </span>
+              <div className="grid grid-cols-1 md:grid-cols-3 items-center gap-8">
+                {/* Previous Project */}
+                <div className="text-left">
+                  {prevProject && (
+                    <>
+                      <span className="font-mono-custom text-xs text-[#777] uppercase tracking-wider block mb-1.5">
+                        Previous Project
+                      </span>
+                      <Link
+                        href={`/projects/web/${prevProject.slug || prevProject.id}`}
+                        className="group inline-flex items-center gap-2.5 font-gambarino text-2xl sm:text-3xl text-white hover:text-emerald-400 transition-colors"
+                      >
+                        <ArrowLeft className="h-5 w-5 shrink-0 group-hover:-translate-x-1 transition-transform" />
+                        <span className="line-clamp-1">{prevProject.title}</span>
+                      </Link>
+                    </>
+                  )}
+                </div>
+
+                {/* Center Archive Link */}
+                <div className="flex md:justify-center">
                   <Link
-                    href={`/projects/web/${nextProject.slug || nextProject.id}`}
-                    className="group inline-flex items-center gap-3 font-gambarino text-2xl sm:text-3xl text-white hover:text-emerald-400 transition-colors"
+                    href="/projects?type=web"
+                    className="px-6 py-2.5 rounded-full bg-white/10 hover:bg-white text-white hover:text-black font-mono-custom text-xs uppercase tracking-wider transition-all"
                   >
-                    <span>{nextProject.title}</span>
-                    <ArrowRight className="h-6 w-6 group-hover:translate-x-1 transition-transform" />
+                    All Web Projects
                   </Link>
                 </div>
 
-                <Link
-                  href="/projects?type=web"
-                  className="px-6 py-2.5 rounded-full bg-white/10 hover:bg-white text-white hover:text-black font-mono-custom text-xs uppercase tracking-wider transition-all self-start sm:self-center"
-                >
-                  All Web Projects
-                </Link>
+                {/* Next Project */}
+                <div className="text-left md:text-right">
+                  {nextProject && (
+                    <>
+                      <span className="font-mono-custom text-xs text-[#777] uppercase tracking-wider block mb-1.5">
+                        Next Project
+                      </span>
+                      <Link
+                        href={`/projects/web/${nextProject.slug || nextProject.id}`}
+                        className="group inline-flex items-center gap-2.5 font-gambarino text-2xl sm:text-3xl text-white hover:text-emerald-400 transition-colors"
+                      >
+                        <span className="line-clamp-1">{nextProject.title}</span>
+                        <ArrowRight className="h-5 w-5 shrink-0 group-hover:translate-x-1 transition-transform" />
+                      </Link>
+                    </>
+                  )}
+                </div>
               </div>
             </section>
           )}

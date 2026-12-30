@@ -3,9 +3,10 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { m, useScroll, useTransform, useSpring } from "motion/react";
 import Link from "next/link";
-import { LayoutDashboard, Menu, X } from "lucide-react";
+import { LayoutDashboard, Menu, Search, X } from "lucide-react";
 import { BRAND_CONFIG } from "@/lib/brand-config";
 import { useDhakaClock } from "@/hooks/useDhakaClock";
+import { COMMAND_PALETTE_EVENT } from "@/components/common/CommandPalette";
 import { KamrulBrandWordmark } from "./KamrulBrandWordmark";
 import { FullScreenMenu } from "./FullScreenMenu";
 
@@ -184,8 +185,24 @@ export function Navigation({ isRevealed = true }: NavigationProps) {
               <span>{timeStr}</span>
             </div>
 
-            {/* Conditional Admin Dashboard Icon + Menu / Close Button */}
-            <div className="flex items-center gap-2.5 sm:gap-3">
+            {/* Conditional Admin Dashboard Icon + Quick Command (Ctrl/Cmd+K) + Menu / Close Button */}
+            <div className="flex items-center gap-2 sm:gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  window.dispatchEvent(new CustomEvent(COMMAND_PALETTE_EVENT));
+                }}
+                title="Quick Command Palette (Ctrl/Cmd + K)"
+                aria-label="Open quick command palette"
+                className="inline-flex items-center justify-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-full bg-white/6 hover:bg-white/14 border border-white/10 hover:border-white/25 text-white/80 hover:text-white transition-all duration-200 hover:scale-[1.03] active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+              >
+                <Search className="h-3.5 w-3.5 text-white/80" aria-hidden="true" />
+                <kbd className="hidden sm:inline font-mono-custom text-[11px] text-white/60 tracking-wide">
+                  ⌘K
+                </kbd>
+              </button>
+
               {isAdmin && (
                 <Link
                   href="/admin"

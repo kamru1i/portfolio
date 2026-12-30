@@ -4,6 +4,7 @@ import "./globals.css";
 import { FilmGrain } from "@/components/common/FilmGrain";
 import { SmoothScroll } from "@/components/common/SmoothScroll";
 import { MotionProvider } from "@/components/common/MotionProvider";
+import { CommandPalette } from "@/components/common/CommandPalette";
 import { serializeJsonLd } from "@/lib/url-utils";
 
 const gambarino = localFont({
@@ -425,6 +426,7 @@ export default function RootLayout({
         <MotionProvider>
           <SmoothScroll>
             <FilmGrain />
+            <CommandPalette />
             {children}
           </SmoothScroll>
         </MotionProvider>

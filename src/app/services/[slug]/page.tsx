@@ -8,6 +8,7 @@ import { serializeJsonLd } from "@/lib/url-utils";
 import { Navigation } from "@/components/layout/Navigation";
 import { CurtainFooter } from "@/components/layout/CurtainFooter";
 import { HairlineRule } from "@/components/common/HairlineRule";
+import { PostProductionProof } from "@/components/services/PostProductionProof";
 
 interface ServicePageProps {
   params: Promise<{ slug: string }>;
@@ -201,6 +202,17 @@ export default async function ServiceDetailPage({ params }: ServicePageProps) {
               </div>
             </div>
           </section>
+
+          {/* ============================================================ */}
+          {/* INTERACTIVE POST-PRODUCTION PROOF (Video & AI Content only)  */}
+          {/* ============================================================ */}
+          {(service.slug === "video-editing" ||
+            service.slug === "ai-assisted-content") && (
+            <PostProductionProof
+              serviceSlug={service.slug}
+              imageSrc={service.image}
+            />
+          )}
 
           {/* ============================================================ */}
           {/* SECTION 1: Strategic Overview & Introduction */}

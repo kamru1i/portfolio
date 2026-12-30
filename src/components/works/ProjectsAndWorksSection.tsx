@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { m, AnimatePresence } from "motion/react";
+import { Play } from "lucide-react";
 import { HairlineRule } from "@/components/common/HairlineRule";
 import { SectionBadge } from "@/components/common/SectionBadge";
 import { WORKS_HEADER } from "@/lib/home-sections-data";
@@ -106,8 +107,8 @@ export function ProjectsAndWorksSection({ initialProjects }: ProjectsAndWorksSec
         </m.div>
       </div>
 
-      {/* Category Tabs: Video | Web — Positioned AFTER Projects & Works and subtitle */}
-      <div className="w-full flex items-center justify-start mt-4 mb-14 sm:mb-18 md:mb-20">
+      {/* Category Tabs: Video | Web + Featured Showreel Quick-Play */}
+      <div className="w-full flex flex-wrap items-center justify-between gap-4 mt-4 mb-14 sm:mb-18 md:mb-20">
         <div
           role="tablist"
           aria-label="Filter projects by category"
@@ -151,6 +152,22 @@ export function ProjectsAndWorksSection({ initialProjects }: ProjectsAndWorksSec
             Web
           </button>
         </div>
+
+        {videoProjects[0] && (
+          <button
+            type="button"
+            onClick={() => {
+              const showreel =
+                videoProjects.find((v) => v.format === "16:9" && v.videoUrl) ||
+                videoProjects[0];
+              setActiveVideoProject(showreel);
+            }}
+            className="group inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 hover:bg-white/12 border border-white/12 hover:border-white/25 font-mono-custom text-[11px] uppercase tracking-wider text-white/85 hover:text-white transition-all cursor-pointer"
+          >
+            <Play className="h-3 w-3 text-emerald-400 fill-current" aria-hidden="true" />
+            <span>Quick-Play Featured Reel</span>
+          </button>
+        )}
       </div>
 
       {/* Tab Content: Video (Selected Works) vs Web (Web Case Studies) */}
